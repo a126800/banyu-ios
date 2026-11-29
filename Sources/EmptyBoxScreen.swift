@@ -24,9 +24,7 @@ struct EmptyBoxScreen: View {
     @State private var onlyBookmarks = false
     @State private var expandedSubtitle = false
     @State private var editedMessage: EBMessage?
-    @AppStorage("eb-immersive") private var immersive = false
     @State private var settings = false
-    @State private var editing: EBRole?
     @FocusState private var typing: Bool
     init(chat: ChatStore, voice: Voice, focusRole: EBRole? = nil, startInCall: Bool = false, returnToRoom: (() -> Void)? = nil) {
         self.chat = chat; self.voice = voice; self.focusRole = focusRole; self.startInCall = startInCall; self.returnToRoom = returnToRoom
@@ -56,9 +54,9 @@ struct EmptyBoxScreen: View {
             // fixed small box with a long scrolling transcript always competing for height.
             VStack(spacing: 0) {
                 header
-                if focusRole == nil && !immersive { rolePicker.padding(.horizontal, 14).padding(.top, 8) }
+                if focusRole == nil { rolePicker.padding(.horizontal, 14).padding(.top, 8) }
                 stage.frame(minHeight: 170, maxHeight: .infinity)
-                if !immersive { stageControls }
+                stageControls
                 if let message = store.subtitle { subtitleCard(message) }
                 if store.loadPresent { intrusionActions }
                 #if DEBUG
@@ -108,13 +106,12 @@ struct EmptyBoxScreen: View {
         .sheet(isPresented: $call) { EBCallScreen(store: store, voice: voice, settings: chat.settings).modifier(CompanionThemeScope()) }
         .sheet(isPresented: $showTranscript) { transcriptSheet }
         .sheet(item: $editedMessage) { message in NameEntrySheet(title: "编辑台词", label: "中文原文", initial: message.chinese, message: "保存后清除此条译文与音频缓存，并使自动摘要失效。", limit: 4000) { store.editMessage(message.id, text: $0) }.modifier(CompanionThemeScope()) }
-        .sheet(item: $editing) { role in EBCharacterEditor(store: store, role: role, chat: chat).modifier(CompanionThemeScope()) }
         .sheet(isPresented: $settings) { EBOptionsEditor(store: store, modelSettings: chat.settings, chat: chat, voice: voice).modifier(CompanionThemeScope()) }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: store.loadPresent)
         .onDisappear { store.suspend(); voice.cancelRecording() }
         .onChange(of: phase) { if $0 != .active { store.suspend(); voice.cancelRecording(); EBMusic.shared.pause() } }
         .onChange(of: store.selected) { _ in voice.cancelRecording(); EBMusic.shared.pause() }
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in if phase == .active, store.session.draft.isEmpty, !typing, !companionHub, !settings, !call, editing == nil { store.requestCare(settings: chat.settings) } }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in if phase == .active, store.session.draft.isEmpty, !typing, !companionHub, !settings, !call { store.requestCare(settings: chat.settings) } }
         .onChange(of: store.loadPresent) { present in if !present { store.continueOwner() } }
         .onChange(of: store.ready) { value in
             if value, let focusRole, store.selected != focusRole { store.select(focusRole) }
@@ -219,7 +216,6 @@ struct EmptyBoxScreen: View {
             }.clipped()
         }
         .contentShape(Rectangle())
-        .onTapGesture { if focusRole != nil { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { immersive.toggle() } } }
         .accessibilityElement(children: .contain)
         .techCorners(length: 20, active: true)
     }
@@ -229,12 +225,7 @@ struct EmptyBoxScreen: View {
     }
     private var stageControls: some View {
         HStack(spacing: 10) {
-            Button { editing = store.selected } label: { EBActionLabel(title: "角色卡", symbol: "person.text.rectangle", prominent: false) }
-                .buttonStyle(PressableStyle()).accessibilityIdentifier("eb-card")
             Spacer(minLength: 0)
-            Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { immersive.toggle() } } label: {
-                EBActionLabel(title: "沉浸", symbol: "arrow.up.left.and.arrow.down.right", prominent: false)
-            }.buttonStyle(PressableStyle())
             Button { call = true } label: { EBActionLabel(title: "", symbol: "phone.fill", prominent: true) }
                 .buttonStyle(PressableStyle()).accessibilityLabel("三角色通话").accessibilityIdentifier("eb-call")
             if store.activeMessageID != nil {

@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PhotosUI
 
 @MainActor
 struct EBCharacterEditor: View {
@@ -14,8 +15,20 @@ struct EBCharacterEditor: View {
     @State private var value: EBCharacter
     @State private var key = ""
     @State private var notice: String?
-    @State private var editing: EBPersona?
+    @State private var panel: EditorPanel?
     @State private var importing = false
+    @State private var pendingPhoto: PendingPhoto?
+    @State private var importingPhoto = false
+    @State private var photoTask: Task<Void, Never>?
+    @State private var artStatus: String?
+
+    private enum EditorPanel: Identifiable {
+        case persona(EBPersona), photo(EBPortraitPhotoSlot)
+        var id: String {
+            switch self { case .persona(let value): return "persona-" + value.id.uuidString; case .photo(let slot): return "photo-" + slot.rawValue }
+        }
+    }
+    private struct PendingPhoto { let result: PHPickerResult; let slot: EBPortraitPhotoSlot }
 
     init(store: EBStore, role: EBRole, chat: ChatStore? = nil, voiceFirst: Bool = false, includeVoice: Bool? = nil) {
         self.store = store; _role = State(initialValue: role); self.chat = chat; self.voiceFirst = voiceFirst; self.includeVoice = includeVoice ?? voiceFirst
@@ -43,7 +56,7 @@ struct EBCharacterEditor: View {
             .ebScreenChrome()
             .navigationTitle("")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() }.accessibilityIdentifier("eb-editor-close") }
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { photoTask?.cancel(); dismiss() }.accessibilityIdentifier("eb-editor-close") }
                 ToolbarItem(placement: .principal) {
                     if includeVoice {
                         Menu {
@@ -59,17 +72,26 @@ struct EBCharacterEditor: View {
                         .accessibilityIdentifier("voice-settings-role-selector")
                     } else { EBHoloTitle(text: value.displayName, size: 17) }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("保存") { persist(); if notice == nil { dismiss() } }.accessibilityIdentifier("eb-editor-save") }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { persist(); if notice == nil { dismiss() } }.disabled(importingPhoto).accessibilityIdentifier("eb-editor-save") }
             }
         }
         .navigationViewStyle(.stack)
         .onAppear { if includeVoice && (value.voice.provider == .breeze || value.voice.provider == .mimo) { value.voice.language = .chinese } }
-        .onDisappear { store.stopVoice(); previewVoice.stopPlayback() }
-        .sheet(item: $editing) { preset in
-            EBPersonaEditor(value: preset) { updated in
-                if let i = value.presets.firstIndex(where: { $0.id == updated.id }) { value.presets[i] = updated } else { value.presets.append(updated) }
-                value.activePreset = updated.id; persist()
-            }.modifier(CompanionThemeScope())
+        .onDisappear { store.stopVoice(); previewVoice.stopPlayback(); photoTask?.cancel() }
+        .interactiveDismissDisabled(importingPhoto)
+        .sheet(item: $panel, onDismiss: importSelectedPhoto) { item in
+            switch item {
+            case .persona(let preset):
+                EBPersonaEditor(value: preset) { updated in
+                    if let i = value.presets.firstIndex(where: { $0.id == updated.id }) { value.presets[i] = updated } else { value.presets.append(updated) }
+                    value.activePreset = updated.id; persist()
+                }.modifier(CompanionThemeScope())
+            case .photo(let slot):
+                EBPortraitPhotoPicker { result in
+                    pendingPhoto = result.map { PendingPhoto(result: $0, slot: slot) }
+                    panel = nil
+                }.ignoresSafeArea()
+            }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
             do {
@@ -91,13 +113,13 @@ struct EBCharacterEditor: View {
 
     private var personaCard: some View {
         EBGroup(title: "自定义人设 · 保存后下次回复生效") {
-            Button { editing = EBPersona() } label: { EBActionLabel(title: "新增方案", symbol: "plus", prominent: true) }
+            Button { panel = .persona(EBPersona()) } label: { EBActionLabel(title: "新增方案", symbol: "plus", prominent: true) }
                 .buttonStyle(PressableStyle()).accessibilityIdentifier("eb-new-persona")
             VStack(spacing: 8) {
                 ForEach(Array(value.presets.enumerated()), id: \.element.id) { index, preset in
                     EBReveal(delay: Double(index % 6) * 0.04) {
                     HStack(spacing: 10) {
-                        Button { editing = preset } label: {
+                        Button { panel = .persona(preset) } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(preset.title).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundColor(theme.text)
                                 Text(preset.tone.isEmpty ? "编辑性格、关系与称呼" : preset.tone).font(.system(size: 12)).foregroundColor(theme.secondary).lineLimit(1)
@@ -255,18 +277,66 @@ struct EBCharacterEditor: View {
         EBGroup(title: "立绘与音量口型", highlighted: true) {
             EBPortraitFrame(cornerRadius: 18, energy: true) { EBPortrait(character: value, open: false, emotion: "normal") }
                 .frame(height: 180).frame(maxWidth: .infinity)
+                .overlay { if importingPhoto { ProgressView("正在导入立绘…").padding(12).glass(14) } }
+            Button { notice = nil; panel = .photo(.closed) } label: {
+                EBActionLabel(title: "从相册选主立绘", symbol: "photo.badge.plus", prominent: true)
+            }.buttonStyle(PressableStyle()).disabled(importingPhoto).accessibilityIdentifier("eb-pick-portrait")
+            Button { notice = nil; panel = .photo(.open) } label: {
+                EBActionLabel(title: "从相册选开口图（可选）", symbol: "photo.on.rectangle", prominent: false)
+            }.buttonStyle(PressableStyle()).disabled(importingPhoto).accessibilityIdentifier("eb-pick-portrait-open")
+            if !value.art.open.isEmpty {
+                Button { value.art.open = ""; value.art.useEmotions = false; persist(); artStatus = "已改为静态立绘。" } label: {
+                    EBActionLabel(title: "移除开口图，使用静态立绘", symbol: "xmark.circle", prominent: false)
+                }.buttonStyle(PressableStyle()).disabled(importingPhoto).accessibilityIdentifier("eb-remove-portrait-open")
+            }
+            if let artStatus { Text(artStatus).font(.system(size: 12)).foregroundColor(theme.secondary) }
+            Text("可直接选择手机相册中的图片，导入后保存在 App 内。只选主立绘时静态显示；再选开口图后才会切换口型。建议使用透明背景的 PNG，普通照片也能导入。")
+                .font(.system(size: 12)).foregroundColor(theme.secondary)
             EBTextField(title: "闭口图片文件名", text: $value.art.closed)
             EBTextField(title: "开口图片文件名（可留空）", text: $value.art.open)
             EBToggleRow(title: "使用情绪差分", isOn: $value.art.useEmotions)
             HStack(spacing: 10) {
-                Button { importing = true } label: { EBActionLabel(title: "导入我提供的立绘文件夹", symbol: "folder.badge.plus", prominent: false) }
-                    .buttonStyle(PressableStyle())
-                Button { value.art = EBArt(); persist() } label: { EBActionLabel(title: "恢复本次提取的立绘", symbol: "arrow.counterclockwise", prominent: false) }
-                    .buttonStyle(PressableStyle())
+                Button { importing = true } label: { EBActionLabel(title: "从文件夹导入", symbol: "folder.badge.plus", prominent: false) }
+                    .buttonStyle(PressableStyle()).disabled(importingPhoto).accessibilityIdentifier("eb-import-portrait-folder")
+                Button { value.art = EBArt(); persist(); artStatus = "已恢复默认立绘。" } label: { EBActionLabel(title: "恢复默认立绘", symbol: "arrow.counterclockwise", prominent: false) }
+                    .buttonStyle(PressableStyle()).disabled(importingPhoto).accessibilityIdentifier("eb-reset-portrait")
             }
-            Text("默认使用游戏 PNG 开/闭口差分。音频有时间轴时优先同步，否则按实际播放音量开口。只有闭口图片时保持静态，不伪造口型。情绪文件名：happy/angry/sad/shy-closed.png 与对应 -open.png。导入文件夹可包含 portrait.json 指定 closed/open。")
+            Text("相册图片自动缩放至最长边不超过 2048 像素，保留比例和透明区域。文件夹仍支持 portrait.json 及 happy/angry/sad/shy 情绪差分。")
                 .font(.system(size: 12)).foregroundColor(theme.secondary)
-            if value.art.open.isEmpty { Text("缺少开口素材：当前为静态立绘。").foregroundColor(.orange).font(.system(size: 12)) }
+            if value.art.open.isEmpty { Text("当前为静态立绘；开口图可选，不影响聊天和配音。").foregroundColor(theme.secondary).font(.system(size: 12)) }
+        }
+    }
+
+    private func importSelectedPhoto() {
+        guard let pending = pendingPhoto else { return }
+        pendingPhoto = nil; notice = nil; artStatus = nil; importingPhoto = true
+        let original = value.art, targetRole = role
+        photoTask = Task { @MainActor in
+            defer { importingPhoto = false; photoTask = nil }
+            var unapplied: EBArt?
+            do {
+                let source = try await EBPortraitPhotoPicker.sourceFile(pending.result)
+                defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+                try Task.checkCancellation()
+                let imported = try await Task.detached(priority: .userInitiated) {
+                    try EBPortraitPhotoImport.copy(source, role: targetRole, slot: pending.slot, preserving: original)
+                }.value
+                unapplied = imported
+                try Task.checkCancellation()
+                guard store.ready else { throw AppError.message("会话尚未读取完成，请稍后重新选择图片。") }
+                // Update only the artwork: preserve newer voice/persona changes and unsaved form text.
+                var character = store.character(targetRole)
+                character.art = imported
+                store.updateCharacter(character)
+                value.art = imported
+                unapplied = nil
+                artStatus = pending.slot == .closed ? "主立绘已更新；可选开口图。" : "开口图已更新。"
+            } catch is CancellationError {
+                if let unapplied { EBPortraitPhotoImport.discard(unapplied, role: targetRole) }
+            } catch {
+                if let unapplied { EBPortraitPhotoImport.discard(unapplied, role: targetRole) }
+                notice = error.localizedDescription
+            }
         }
     }
 

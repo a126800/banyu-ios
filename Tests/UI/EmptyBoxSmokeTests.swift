@@ -7,14 +7,17 @@ final class EmptyBoxSmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["eb-menu"].waitForExistence(timeout:15))
         XCTAssertTrue(app.buttons["林创"].exists)
         XCTAssertTrue(app.textViews["eb-composer"].exists)
+        XCTAssertFalse(app.buttons["eb-card"].exists)
+        XCTAssertFalse(app.buttons["沉浸"].exists)
         capture(app, "EmptyBox-chat")
-        app.buttons["eb-card"].tap()
-        XCTAssertTrue(app.buttons["eb-new-persona"].waitForExistence(timeout:5))
-        let shot = XCTAttachment(screenshot:app.screenshot()); shot.name = "EmptyBox-character-card"; shot.lifetime = .keepAlways; add(shot)
-        app.buttons["关闭"].tap(); app.buttons["eb-menu"].tap()
+        app.buttons["eb-menu"].tap()
         XCTAssertTrue(app.switches["eb-allow-intrusion"].waitForExistence(timeout:5))
-        app.buttons["完成"].tap(); app.buttons["林创"].tap()
-        let stage = XCTAttachment(screenshot:app.screenshot()); stage.name = "EmptyBox-Linchuang"; stage.lifetime = .keepAlways; add(stage)
+        XCTAssertTrue(app.buttons["eb-open-all-settings"].waitForExistence(timeout:8)); app.buttons["eb-open-all-settings"].tap()
+        let card = app.buttons["settings-character-zuojian"]
+        for _ in 0..<8 { if card.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(card.waitForExistence(timeout:8)); card.tap()
+        XCTAssertTrue(app.buttons["eb-new-persona"].waitForExistence(timeout:8))
+        capture(app, "EmptyBox-character-card-in-settings")
     }
     func testIntrusionWaitsForAudioThenShowsTwoCharacters() throws {
         continueAfterFailure = false
@@ -42,10 +45,8 @@ final class EmptyBoxSmokeTests: XCTestCase {
     func testMiniMaxControlsAndMissingKeyPreview() throws {
         continueAfterFailure = false
         let app=XCUIApplication(); app.launchArguments=["--emptybox-ui-smoke"]; app.launch()
-        XCTAssertTrue(app.buttons["eb-card"].waitForExistence(timeout:15)); app.buttons["eb-card"].tap()
-        XCTAssertTrue(app.buttons["eb-new-persona"].waitForExistence(timeout:8))
-        XCTAssertFalse(app.descendants(matching: .any)["eb-voice-provider"].exists)
-        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["eb-menu"].waitForExistence(timeout:15))
+        XCTAssertFalse(app.buttons["eb-card"].exists)
         app.buttons["eb-menu"].tap()
         XCTAssertTrue(app.buttons["eb-open-all-settings"].waitForExistence(timeout:8)); app.buttons["eb-open-all-settings"].tap()
         let selector = app.buttons["settings-role-selector"]
