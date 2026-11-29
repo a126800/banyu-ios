@@ -1,0 +1,49 @@
+name: Verify role transition crash fix
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null; then HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen; fi
+          xcodegen generate --spec project.yml
+      - name: Verify repeated character transitions and return from settings
+        timeout-minutes: 16
+        shell: bash
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(v["udid"] for items in d["devices"].values() for v in items if "iPhone" in v["name"]))')
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild test -project PocketCompanion.xcodeproj -scheme PocketCompanion \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/crash-regression" \
+            -resultBundlePath "$RUNNER_TEMP/CrashRegression.xcresult" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
+            -only-testing:PocketCompanionUITests/PresentationCrashTests
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/crash-screenshots"
+          if test -d "$RUNNER_TEMP/CrashRegression.xcresult"; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/CrashRegression.xcresult" --output-path "$RUNNER_TEMP/crash-screenshots"
+          fi
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Crash-Regression-Checks
+          path: |
+            ${{ runner.temp }}/crash-screenshots
+            ${{ runner.temp }}/CrashRegression.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

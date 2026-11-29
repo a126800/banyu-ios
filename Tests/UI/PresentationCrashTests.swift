@@ -62,8 +62,11 @@ final class PresentationCrashTests: XCTestCase {
         let selector = app.buttons["settings-role-selector"]
         XCTAssertTrue(selector.waitForExistence(timeout: 5)); selector.tap()
         app.buttons["settings-select-companion-linchuang"].tap()
-        XCTAssertTrue(app.buttons["关闭"].firstMatch.isHittable)
-        app.buttons["关闭"].firstMatch.tap()
+        let closeSettings = app.navigationBars["设置"].buttons["关闭"]
+        XCTAssertTrue(closeSettings.waitForExistence(timeout: 8))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: closeSettings)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+        closeSettings.tap()
         XCTAssertTrue(app.textViews["eb-composer"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["eb-portrait-linchuang"].firstMatch.exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
