@@ -300,7 +300,7 @@ struct SettingsScreen: View {
     private var appearanceCard: some View {
         SettingsCard(title: "外观主题", symbol: "paintpalette.fill", caption: "关闭软件后也会保留选择") {
             ThemeSelector()
-            ToggleRow(title: "流畅模式", subtitle: "推荐开启：面板不做实时模糊、装饰动画降到 20 帧，滑动和说话更顺",
+            ToggleRow(title: "流畅模式", subtitle: "推荐开启：背景静态、关闭装饰循环和实时模糊，Live2D 30 帧，优先响应操作",
                       isOn: $smoothMode)
             ToggleRow(title: "开屏动画", subtitle: "每次打开 App 播放「伴屿欢迎你的使用！」，轻点可跳过", isOn: $splashEnabled)
             if splashEnabled {

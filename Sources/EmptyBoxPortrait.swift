@@ -28,7 +28,7 @@ private enum EBImageLoader {
     @Environment(\.companionTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var moving: Bool { !reduceMotion && MotionPolicy.decorative }
+    private var moving: Bool { !Perf.smooth && !reduceMotion && MotionPolicy.decorative }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: Perf.frame, paused: !moving)) { timeline in
@@ -45,7 +45,7 @@ private enum EBImageLoader {
                 // Rim glow behind her, tinted by current emotion and breathing in time with
                 // the speaking pulse — gives a static illustration the same "lit from within"
                 // read the Live2D model gets from its state-tinted stage aura.
-                if speaking {
+                if speaking && !Perf.smooth {
                     let pulse = 0.55 + 0.45 * sin(time * 2.4)
                     RadialGradient(colors: [emotionGlow.opacity(0.32 * pulse), emotionGlow.opacity(0)],
                                   center: .center, startRadius: 0, endRadius: 220)
@@ -102,7 +102,7 @@ private enum EBImageLoader {
                 // bottom alignment plants their feet on the "floor" instead of floating mid-frame.
                 Image(uiImage: bitmap).resizable().aspectRatio(contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .shadow(color: Color.black.opacity(0.25), radius: 18, x: 0, y: 10)
+                    .shadow(color: Color.black.opacity(0.25), radius: Perf.smooth ? 0 : 18, x: 0, y: Perf.smooth ? 0 : 10)
             } else {
                 ZStack {
                     LinearGradient(colors: [theme.softAccent, theme.background], startPoint: .top, endPoint: .bottom)

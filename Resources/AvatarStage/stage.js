@@ -4,10 +4,11 @@ const notify = status => {
 };
 
 async function showAvatar() {
-  const app = new PIXI.Application({ resizeTo: window, backgroundAlpha: 0, antialias: true, autoDensity: true,
-    resolution: Math.min(window.devicePixelRatio, 2) });
-  document.body.appendChild(app.view);
   const query = new URL(location.href).searchParams;
+  const smooth = query.get('smooth') !== '0';
+  const app = new PIXI.Application({ resizeTo: window, backgroundAlpha: 0, antialias: true, autoDensity: true,
+    resolution: Math.min(window.devicePixelRatio, smooth ? 1.5 : 2) });
+  document.body.appendChild(app.view);
   const importedID = query.get('model');
   const importedFile = query.get('file');
   const checking = query.get('check') === '1';
@@ -155,7 +156,7 @@ async function showAvatar() {
   // ---------- render loop: 60 fps, entrance, zoom ----------
   let intro = checking || reduceMotion.matches ? 1 : 0;
   let introOffset = 0;
-  app.ticker.maxFPS = 60;
+  app.ticker.maxFPS = checking ? 60 : (smooth ? 30 : 60);
   app.ticker.add(() => {
     if (!director.handlesExpressions) setExpression(voiceExpression);
     let needsFit = false;

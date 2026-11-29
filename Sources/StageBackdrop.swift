@@ -13,20 +13,28 @@ struct StageBackdrop: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let moving = animated && !reduceMotion && MotionPolicy.decorative
-        TimelineView(.animation(minimumInterval: Perf.smooth ? 1.0 / 24 : 1.0 / 30, paused: !moving)) { timeline in
-            let time = moving ? StageClock.seconds(timeline.date) : 0
-            let tilt = moving ? DeviceTilt.shared.value : CGPoint.zero
-            Canvas { context, size in
-                BackdropPainter(theme: theme, time: time, tiltX: Double(tilt.x), tiltY: Double(tilt.y), state: state,
-                                level: level, closeUp: closeUp, floorFromBottom: Double(floorFromBottom))
-                    .paint(context, size: size)
+        Group {
+            if animated && !Perf.smooth && !reduceMotion && MotionPolicy.decorative {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+                    canvas(time: StageClock.seconds(timeline.date), tilt: DeviceTilt.shared.value)
+                }
+            } else {
+                // Smooth mode has no per-frame timer for a full-screen decorative background.
+                canvas(time: 0, tilt: .zero)
             }
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
-        .onAppear { DeviceTilt.shared.start() }
-        .onDisappear { DeviceTilt.shared.stop() }
+        .onAppear { if animated && !Perf.smooth { DeviceTilt.shared.start() } }
+        .onDisappear { if animated && !Perf.smooth { DeviceTilt.shared.stop() } }
+    }
+
+    private func canvas(time: Double, tilt: CGPoint) -> some View {
+        Canvas(rendersAsynchronously: true) { context, size in
+            BackdropPainter(theme: theme, time: time, tiltX: Double(tilt.x), tiltY: Double(tilt.y), state: state,
+                            level: level, closeUp: closeUp, floorFromBottom: Double(floorFromBottom))
+                .paint(context, size: size)
+        }
     }
 }
 

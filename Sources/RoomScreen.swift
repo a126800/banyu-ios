@@ -42,11 +42,18 @@ struct ChatScreen: View {
             let compact = typing || layout.size.height < 470
             let bottomInset: Double = chatting ? 88 : 161
             ZStack(alignment: .bottom) {
-                LipSync(voice.lips) { level, _ in
-                    StageBackdrop(companion: chat.companion, state: avatarState, level: level, animated: stageAnimated && !chat.splashing,
-                                  closeUp: chatting, floorFromBottom: CGFloat(bottomInset) + layout.safeAreaInsets.bottom + 14)
-                }
-                    .ignoresSafeArea()
+                Group {
+                    if smoothMode {
+                        // A static room must not subscribe to every microphone/mouth sample.
+                        StageBackdrop(companion: chat.companion, state: avatarState, level: 0, animated: false,
+                                      closeUp: chatting, floorFromBottom: CGFloat(bottomInset) + layout.safeAreaInsets.bottom + 14)
+                    } else {
+                        LipSync(voice.lips) { level, _ in
+                            StageBackdrop(companion: chat.companion, state: avatarState, level: level, animated: stageAnimated && !chat.splashing,
+                                          closeUp: chatting, floorFromBottom: CGFloat(bottomInset) + layout.safeAreaInsets.bottom + 14)
+                        }
+                    }
+                }.ignoresSafeArea()
                 LipSync(voice.lips) { level, form in
                 AvatarStage(companion: chat.appearance(for: chat.companion), modelID: chat.avatarModelID(for: chat.companion), mouthLevel: level, mouthForm: form,
                             expression: chat.expression,
@@ -76,7 +83,16 @@ struct ChatScreen: View {
                         if !stickers.builtinReady && !stickerHintDismissed && !compact { stickerHint }
                         composer.padding(.horizontal, 12).padding(.bottom, 10)
                     } else {
-                        if !voiceMode { greeting.padding(.horizontal, 24).padding(.bottom, 20) }
+                        if !voiceMode {
+                            if chat.companion.embeddedRole != nil {
+                                // Reserve the lower room slot; never overlay a character's face.
+                                speechBubble
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16).padding(.bottom, 16)
+                            } else {
+                                greeting.padding(.horizontal, 24).padding(.bottom, 20)
+                            }
+                        }
                         errorBanner
                         Group {
                             if voiceMode { voiceDock } else { roomDock }
@@ -96,9 +112,11 @@ struct ChatScreen: View {
                     .padding(.bottom, 120)
                 }
                 if !compact {
-                    speechBubble
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(.top, 118).padding(.leading, 16).padding(.trailing, 84)
+                    if chat.companion.embeddedRole == nil {
+                        speechBubble
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(.top, 118).padding(.leading, 16).padding(.trailing, 84)
+                    }
                     sideRail
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .padding(.top, chatting ? 128 : 196).padding(.trailing, 14)
@@ -163,6 +181,8 @@ struct ChatScreen: View {
         .onChange(of: draft) { _ in lastActivity = Date() }
         .onChange(of: chat.companion) { role in
             clearDraftMedia(); lastActivity = Date()
+            bubble = ""; bubbleSticker = nil
+            showLatestBubble()
             // Switching to one of the merged Empty Box characters while the inline chat is open would
             // show their (unused) empty ChatStore thread; send them to their own chat screen instead.
             if role.embeddedRole != nil, chatting { chatting = false; emptyBox = true }
@@ -199,7 +219,7 @@ struct ChatScreen: View {
             LaunchGuard.interfaceReady()
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--chat-capture") { chatting = true }
-            if ProcessInfo.processInfo.arguments.contains("--theme-ui-smoke") { return }
+            if ProcessInfo.processInfo.arguments.contains("--theme-ui-smoke") { showLatestBubble(); return }
             #endif
             // Safe mode: nothing starts on its own (no greeting, no sticker shoot, no prefetch).
             if LaunchGuard.safeMode { LaunchGuard.mark("安全模式：跳过自动打招呼、表情包拍摄和 Live2D"); return }
@@ -216,6 +236,11 @@ struct ChatScreen: View {
     /// First things she does in the room: shoot the sticker pack once, or wave and say hi.
     private func startRoom() {
         do {
+            // The built-in sticker studio is a second Live2D renderer, not a room startup dependency.
+            if chat.companion.embeddedRole != nil || Perf.smooth {
+                showLatestBubble()
+                return
+            }
             if !stickers.builtinReady {
                 // First run: take her sticker photos once (the stage pauses for ~15 s), then she says hi.
                 Task {
@@ -269,7 +294,7 @@ struct ChatScreen: View {
                         Text(bubbleText)
                             .font(.system(size: 15, weight: .medium, design: .rounded)).lineSpacing(4)
                             .foregroundColor(theme.text)
-                            .multilineTextAlignment(.leading).lineLimit(6)
+                            .multilineTextAlignment(.leading).lineLimit(chat.companion.embeddedRole == nil ? 6 : 3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let bubbleSticker, chat.replyPreview.isEmpty {
@@ -277,18 +302,27 @@ struct ChatScreen: View {
                     }
                 }
                 .padding(.horizontal, 15).padding(.vertical, 12)
-                .frame(maxWidth: 260, alignment: .leading)
+                .frame(maxWidth: chat.companion.embeddedRole == nil ? 260 : .infinity, alignment: .leading)
                 .clearBubble(mine: false, glow: voice.playing)
             }
             .buttonStyle(PressableStyle())
             .accessibilityLabel("\(chat.name(chat.companion)) 说：\(bubbleText)")
+            .accessibilityIdentifier("room-subtitle")
             .transition(.asymmetric(insertion: .scale(scale: 0.8, anchor: .bottomLeading).combined(with: .opacity),
                                     removal: .opacity))
             .task(id: bubbleID) {
-                try? await Task.sleep(nanoseconds: 9_000_000_000)
-                while voice.playing || chat.pending { try? await Task.sleep(nanoseconds: 500_000_000) }
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { bubble = "" }
+                do {
+                    try await Task.sleep(nanoseconds: 9_000_000_000)
+                    while voice.playing || chat.pending {
+                        try await Task.sleep(nanoseconds: 500_000_000)
+                    }
+                    try await Task.sleep(nanoseconds: 2_500_000_000)
+                    try Task.checkCancellation()
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { bubble = "" }
+                } catch is CancellationError {
+                    // Switching roles or opening chat cancels this lifetime. Never spin on cancelled sleeps.
+                    return
+                } catch { return }
             }
         }
     }

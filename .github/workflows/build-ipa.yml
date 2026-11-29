@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Check out project
@@ -141,7 +141,25 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/pocket-simulator" \
             -resultBundlePath "$RUNNER_TEMP/RoleSwitchCheck.xcresult" \
             -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
-            -only-testing:EmptyBoxTests/CompanionSelectionTests -only-testing:PocketCompanionUITests/RoleSwitchTests
+            -only-testing:EmptyBoxTests/CompanionSelectionTests -only-testing:PocketCompanionUITests/RoleSwitchTests -only-testing:PocketCompanionUITests/RoomLayoutTests
+
+      - name: Export room layout screenshots
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/room-layout-checks"
+          if test -d "$RUNNER_TEMP/RoleSwitchCheck.xcresult"; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/RoleSwitchCheck.xcresult" --output-path "$RUNNER_TEMP/room-layout-checks"
+          fi
+
+      - name: Upload room layout screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Room-Layout-Checks
+          path: ${{ runner.temp }}/room-layout-checks
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Test iPhone renderer and sample picker
         timeout-minutes: 22

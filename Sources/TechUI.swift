@@ -18,7 +18,7 @@ final class DeviceTilt {
 
     func start() {
         users += 1
-        guard users == 1, manager.isDeviceMotionAvailable, !UIAccessibility.isReduceMotionEnabled else { return }
+        guard users == 1, !Perf.smooth, manager.isDeviceMotionAvailable, !UIAccessibility.isReduceMotionEnabled else { return }
         manager.deviceMotionUpdateInterval = 1.0 / 30
         manager.startDeviceMotionUpdates()
     }
@@ -39,13 +39,14 @@ final class DeviceTilt {
 
 /// Decorative animation switch. UI smoke tests run with it off so XCUITest can reach "app idle".
 enum MotionPolicy {
-    static let decorative: Bool = {
+    static var decorative: Bool {
+        guard !Perf.smooth, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
         #if DEBUG
         return !ProcessInfo.processInfo.arguments.contains("--theme-ui-smoke")
         #else
         return true
         #endif
-    }()
+    }
 }
 
 enum Haptics {

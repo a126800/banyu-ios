@@ -154,6 +154,8 @@ private struct LiveAvatar: UIViewRepresentable {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--render-smoke") { address += address.contains("?") ? "&check=1" : "?check=1" }
         #endif
+        address += address.contains("?") ? "&smooth=" : "?smooth="
+        address += Perf.smooth ? "1" : "0"
         if let url = URL(string: address) {
             LaunchGuard.mark("Live2D 舞台：开始加载")
             web.load(URLRequest(url: url))
@@ -260,7 +262,7 @@ private struct LiveAvatar: UIViewRepresentable {
 
         /// Streams phone tilt to the stage so her eyes and body follow the device (15 Hz, only when changed).
         func startTilt() {
-            guard tiltTimer == nil, !UIAccessibility.isReduceMotionEnabled else { return }
+            guard tiltTimer == nil, !Perf.smooth, !UIAccessibility.isReduceMotionEnabled else { return }
             DeviceTilt.shared.start()
             tiltTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] _ in self?.pushTilt() }
         }

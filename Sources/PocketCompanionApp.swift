@@ -116,6 +116,7 @@ final class ChatStore: ObservableObject {
     private var syncArchive = SyncArchive()
     private let syncDevice: String
     private var syncSeenKeys: Set<String>
+    private var initialConversations: [String: Conversation] = [:]
     private var lastTouchAt = Date.distantPast
 
     init() {
@@ -420,7 +421,13 @@ final class ChatStore: ObservableObject {
     }
 
     func conversation(for role: Companion) -> Conversation {
-        conversations[role.id] ?? Conversation(messages: [Message(role: .assistant, text: persona(for: role).greeting)])
+        if let saved = conversations[role.id] { return saved }
+        let greeting = persona(for: role).greeting
+        if let initial = initialConversations[role.id], initial.messages.first?.text == greeting { return initial }
+        // Synthesizing a fresh UUID on every read makes SwiftUI onChange fire on every redraw.
+        let initial = Conversation(messages: [Message(role: .assistant, text: greeting)])
+        initialConversations[role.id] = initial
+        return initial
     }
 
     func choose(_ role: Companion, voice: Voice) {

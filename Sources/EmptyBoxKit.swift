@@ -484,7 +484,7 @@ struct EBEnergyBorder: ViewModifier {
                     ZStack {
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
                             .strokeBorder(AngularGradient(gradient: Gradient(colors: colors), center: .center, angle: .degrees(angle)), lineWidth: 2.6)
-                            .blur(radius: 7).opacity(0.6)
+                            .blur(radius: Perf.smooth ? 0 : 7).opacity(Perf.smooth ? 0 : 0.6)
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
                             .strokeBorder(AngularGradient(gradient: Gradient(colors: colors), center: .center, angle: .degrees(angle)), lineWidth: 1.3)
                     }
@@ -516,7 +516,7 @@ struct EBReveal<Content: View>: View {
             .blur(radius: shown ? 0 : 4)
             .onAppear {
                 guard !shown else { return }
-                if reduceMotion { shown = true; return }
+                if reduceMotion || Perf.smooth { shown = true; return }
                 withAnimation(.spring(response: 0.52, dampingFraction: 0.82).delay(delay)) { shown = true }
             }
     }
@@ -535,15 +535,23 @@ struct EBAuroraField: View {
     var intensity: Double = 1
 
     var body: some View {
-        let moving = !reduceMotion && MotionPolicy.decorative
-        TimelineView(.animation(minimumInterval: Perf.frame, paused: !moving)) { timeline in
-            let time = moving ? StageClock.seconds(timeline.date) : 0
-            Canvas { context, size in
-                EBAuroraPainter(theme: theme, time: time, intensity: intensity).paint(context, size: size)
+        Group {
+            if !Perf.smooth && !reduceMotion && MotionPolicy.decorative {
+                TimelineView(.animation(minimumInterval: Perf.frame)) { timeline in
+                    aurora(time: StageClock.seconds(timeline.date))
+                }
+            } else {
+                aurora(time: 0)
             }
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
+    }
+
+    private func aurora(time: Double) -> some View {
+        Canvas(rendersAsynchronously: true) { context, size in
+            EBAuroraPainter(theme: theme, time: time, intensity: intensity).paint(context, size: size)
+        }
     }
 }
 
