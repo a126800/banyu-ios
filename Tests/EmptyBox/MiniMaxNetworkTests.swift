@@ -36,11 +36,13 @@ final class MiniMaxNetworkTests: XCTestCase {
     }
     func testEachMappedRoleSendsExactConfigurationAndOnlyHeaderKey() async throws {
         let session=session(); let configuration=try VoiceConfiguration.bundled()
+        UserDefaults.standard.set("test-group", forKey: EBMiniMax.groupIDPreference)
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: EBMiniMax.groupIDPreference) }
         for role in EBRole.allCases {
             var count=0
             MiniMaxMockURL.handler = { request in
                 count += 1; let body=try self.json(request); let preset=try XCTUnwrap(configuration.characters[role.miniMaxPreset.rawValue])
-                XCTAssertEqual(request.url,configuration.endpoint); XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"),"Bearer offline-user-key")
+                XCTAssertEqual(request.url?.absoluteString,configuration.endpoint.absoluteString + "?GroupId=test-group"); XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"),"Bearer offline-user-key")
                 XCTAssertEqual(body["model"] as? String,"speech-02-hd"); XCTAssertEqual(body["stream"] as? Bool,false)
                 XCTAssertEqual(body["language_boost"] as? String,"Japanese")
                 let voice=try XCTUnwrap(body["voice_setting"] as? [String:Any]); XCTAssertEqual(voice["voice_id"] as? String,preset.voice_id)

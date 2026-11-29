@@ -62,6 +62,8 @@ final class MiniMaxConfigurationTests: XCTestCase {
 
 @MainActor
 final class MiniMaxReferenceServiceTests: XCTestCase {
+    override func setUp() { super.setUp(); UserDefaults.standard.set("test-group", forKey: EBMiniMax.groupIDPreference) }
+    override func tearDown() { UserDefaults.standard.removeObject(forKey: EBMiniMax.groupIDPreference); super.tearDown() }
     func testBackendRejectsNonHTTPSURL() {
         XCTAssertThrowsError(try BackendVoiceService(endpoint: URL(string: "http://example.invalid/api/voice")!))
     }

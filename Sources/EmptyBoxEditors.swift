@@ -7,6 +7,7 @@ struct EBCharacterEditor: View {
     let role: EBRole
     var chat: ChatStore? = nil
     var voiceFirst = false
+    var includeVoice = false
     @StateObject private var previewVoice = Voice()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.companionTheme) private var theme
@@ -16,8 +17,8 @@ struct EBCharacterEditor: View {
     @State private var editing: EBPersona?
     @State private var importing = false
 
-    init(store: EBStore, role: EBRole, chat: ChatStore? = nil, voiceFirst: Bool = false) {
-        self.store = store; self.role = role; self.chat = chat; self.voiceFirst = voiceFirst
+    init(store: EBStore, role: EBRole, chat: ChatStore? = nil, voiceFirst: Bool = false, includeVoice: Bool? = nil) {
+        self.store = store; self.role = role; self.chat = chat; self.voiceFirst = voiceFirst; self.includeVoice = includeVoice ?? voiceFirst
         _value = State(initialValue: store.character(role))
     }
 
@@ -25,10 +26,10 @@ struct EBCharacterEditor: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 16) {
-                    if voiceFirst { voiceSection }
+                    if includeVoice && voiceFirst { voiceSection }
                     EBReveal(delay: 0) { identityCard }
                     EBReveal(delay: 0.05) { personaCard }
-                    if !voiceFirst { EBReveal(delay: 0.10) { voiceSection } }
+                    if includeVoice && !voiceFirst { EBReveal(delay: 0.10) { voiceSection } }
                     EBReveal(delay: 0.15) { artSection }
                     EBReveal(delay: 0.20) { memoryCard }
                     if let notice {
@@ -135,6 +136,8 @@ struct EBCharacterEditor: View {
                         .font(.system(size: 12)).foregroundColor(theme.secondary)
                 }
                 EBTextField(title: "账户区域 HTTPS 合成地址", text: $value.voice.endpoint, keyboard: .URL)
+                EBTextField(title: "MiniMax GroupId（账户所属组）", text: Binding(get: { UserDefaults.standard.string(forKey: EBMiniMax.groupIDPreference) ?? "" }, set: { UserDefaults.standard.set($0, forKey: EBMiniMax.groupIDPreference) })
+                    .accessibilityIdentifier("eb-minimax-groupid")
                 EBSecureField(title: "我的 MiniMax Key（空白保留已有）", text: $key).accessibilityIdentifier("eb-minimax-key")
                 Text(Secrets.read(EBMiniMax.keyAccount).isEmpty ? "未配置个人 Key" : "个人 Key 已保存在钥匙串").font(.system(size: 12)).foregroundColor(theme.secondary)
                 Text(store.previewState.isEmpty ? "日语试听就绪" : store.previewState).font(.system(size: 12)).foregroundColor(theme.secondary).accessibilityIdentifier("eb-preview-status")
@@ -144,7 +147,7 @@ struct EBCharacterEditor: View {
                     Button { store.stopVoice() } label: { EBActionLabel(title: "停止", symbol: "stop.circle", prominent: false) }
                         .buttonStyle(PressableStyle()).accessibilityIdentifier("eb-voice-stop")
                 }
-                Text("个人 BYOK 模式，三角色共用你自己的 Key。模型、音色、速度和音频格式仅从接入包 config/voices.json 读取；不会静默替换。试听不调用翻译服务。")
+                Text("个人 BYOK 模式，三角色共用 Key 和 GroupId。MiniMax T2A 请求会把 GroupId 拼到接口地址；没有 GroupId 时服务端会返回 1004 鉴权失败。试听不调用翻译服务。")
                     .font(.system(size: 12)).foregroundColor(theme.secondary)
             } else {
                 languagePicker
@@ -294,6 +297,7 @@ struct EBCharacterEditor: View {
             do {
                 try EBMiniMax.validateEndpoint(value.voice.endpoint)
                 UserDefaults.standard.set(value.voice.endpoint, forKey: EBMiniMax.endpointPreference)
+                _ = try EBMiniMax.requestEndpoint(value.voice.endpoint)
                 value.voice = try EBMiniMax.binding(for: role, preserving: value.voice)
             } catch { notice = "请填写有效的 HTTPS 合成地址。"; return }
         }

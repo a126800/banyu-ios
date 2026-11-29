@@ -10,6 +10,7 @@ extension EBRole {
 enum EBMiniMax {
     static let keyAccount = "emptybox.minimax.user"
     static let endpointPreference = "emptybox.minimax.endpoint"
+    static let groupIDPreference = "emptybox.minimax.groupID"
     static let previewText = "……来てくれたんだ。ずっと待っていた。"
     // This configuration file is the sole source of model, preset, speed and encoding parameters.
     static func binding(for role: EBRole, preserving original: EBVoiceBinding) throws -> EBVoiceBinding {
@@ -28,12 +29,27 @@ enum EBMiniMax {
     }
     static func validateEndpoint(_ input: String) throws {
         guard let url = URL(string: input), url.scheme?.lowercased() == "https", url.host != nil,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else { throw VoiceError.endpointRequiresHTTPS }
+              url.user == nil, url.password == nil, url.fragment == nil else { throw VoiceError.endpointRequiresHTTPS }
+        if let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+           items.contains(where: { $0.name.caseInsensitiveCompare("GroupId") == .orderedSame }) == false,
+           !items.isEmpty { throw VoiceError.endpointRequiresHTTPS }
+    }
+    static func requestEndpoint(_ input: String) throws -> URL {
+        try validateEndpoint(input)
+        guard var components = URLComponents(string: input) else { throw VoiceError.endpointRequiresHTTPS }
+        let existing = components.queryItems?.first(where: { $0.name.caseInsensitiveCompare("GroupId") == .orderedSame })?.value
+        let group = (existing ?? UserDefaults.standard.string(forKey: groupIDPreference) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !group.isEmpty else { throw VoiceError.missingGroupID }
+        var items = components.queryItems ?? []
+        if existing == nil { items.append(URLQueryItem(name: "GroupId", value: group)) }
+        components.queryItems = items
+        guard let url = components.url else { throw VoiceError.endpointRequiresHTTPS }
+        return url
     }
     @MainActor
     static func service(binding: EBVoiceBinding, session: URLSession = Services.session, key: (() async throws -> String)? = nil) throws -> DirectMiniMaxVoiceService {
-        try validateEndpoint(binding.endpoint)
-        return try DirectMiniMaxVoiceService(configuration: .bundled(), endpoint: URL(string: binding.endpoint), session: session,
+        let endpoint = try requestEndpoint(binding.endpoint)
+        return try DirectMiniMaxVoiceService(configuration: .bundled(), endpoint: endpoint, session: session,
             apiKey: key ?? { Secrets.read(keyAccount) })
     }
     static func shouldTranslate(_ spoken: String) -> Bool {

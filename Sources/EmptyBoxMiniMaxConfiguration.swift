@@ -11,7 +11,7 @@ public enum CharacterVoice: String, CaseIterable, Codable, Identifiable, Sendabl
 public enum VoiceInputLanguage: String, Codable, CaseIterable, Sendable { case ja, zh }
 
 public enum VoiceError: LocalizedError, Equatable {
-    case invalidConfiguration, emptyText, textTooLong, missingKey, missingTranslation
+    case invalidConfiguration, emptyText, textTooLong, missingKey, missingGroupID, missingTranslation
     case invalidResponse, http(Int), provider(Int), invalidAudio, playbackFailed
     case endpointRequiresHTTPS
 
@@ -21,10 +21,11 @@ public enum VoiceError: LocalizedError, Equatable {
         case .emptyText: return "没有可朗读的台词。"
         case .textTooLong: return "请将台词按短句拆分，每次不超过 2000 个字符。"
         case .missingKey: return "请先配置自己的 MiniMax Key。"
+        case .missingGroupID: return "MiniMax 还需要账户 GroupId；请到 MiniMax 控制台复制所属组 ID。"
         case .missingTranslation: return "中文配音需要先接入日文翻译服务。"
         case .invalidResponse: return "语音接口响应格式不正确。"
         case .http(let status): return "语音接口返回 HTTP \(status)，请检查账户或接口状态。"
-        case .provider(let code): return "MiniMax 业务状态码为 \(code)，请检查额度和音色/模型权限。"
+        case .provider(let code): return code == 1004 ? "MiniMax 1004：鉴权失败。请同时检查 API Key、GroupId 和接口区域。" : "MiniMax 业务状态码为 \(code)，请检查额度和音色/模型权限。"
         case .invalidAudio: return "服务没有返回有效音频。"
         case .playbackFailed: return "音频播放失败。"
         case .endpointRequiresHTTPS: return "请配置有效的 HTTPS 语音接口地址。"

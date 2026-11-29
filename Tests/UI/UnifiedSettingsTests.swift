@@ -13,6 +13,11 @@ final class UnifiedSettingsTests: XCTestCase {
             for _ in 0..<6 { if card.isHittable { break }; app.swipeUp() }
             XCTAssertTrue(card.waitForExistence(timeout: 8)); card.tap()
             XCTAssertTrue(app.buttons["eb-new-persona"].waitForExistence(timeout: 8))
+            XCTAssertFalse(app.descendants(matching: .any)["eb-voice-provider"].exists)
+            app.buttons["关闭"].firstMatch.tap()
+            let voiceEntry = app.buttons["settings-embedded-voice"]
+            for _ in 0..<8 { if voiceEntry.isHittable { break }; app.swipeUp() }
+            XCTAssertTrue(voiceEntry.waitForExistence(timeout: 8)); voiceEntry.tap()
             let provider = app.descendants(matching: .any)["eb-voice-provider"].firstMatch
             for _ in 0..<8 { if provider.isHittable { break }; app.swipeUp() }
             XCTAssertTrue(provider.isHittable)
