@@ -442,7 +442,6 @@ struct EmptyBoxScreen: View {
             HStack(alignment: .bottom, spacing: 8) {
                 Menu {
                     Button { pickImage() } label: { Label("添加图片", systemImage: "photo") }
-                    Button { editing = store.selected } label: { Label("角色卡", systemImage: "person.text.rectangle") }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundColor(theme.accent)
                         .frame(width: 36, height: 36).background(theme.accent.opacity(0.12), in: Circle())
