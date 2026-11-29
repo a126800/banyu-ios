@@ -1,0 +1,17 @@
+{
+  "description": "Attach this contract to the app's existing authenticated HTTPS backend. No provider key is sent from the shared-key app.",
+  "method": "POST",
+  "path": "/api/voice",
+  "headers": { "Content-Type": "application/json", "Accept": "audio/mpeg" },
+  "authentication": "Use the existing app login/session token, not the MiniMax developer key.",
+  "request_example": {
+    "character": "load",
+    "text": "……来てくれたんだ。ずっと待っていた。",
+    "inputLanguage": "ja"
+  },
+  "characters": ["load", "zj", "lc"],
+  "input_languages": { "ja": "Use supplied Japanese directly", "zh": "Translate Chinese to Japanese on the backend before TTS" },
+  "success": { "status": 200, "Content-Type": "audio/mpeg", "body": "binary MP3 bytes; not JSON, hex, a file path or base64" },
+  "error_example": { "error": { "code": "MISSING_MINIMAX_KEY", "message": "语音服务尚未完成配置。" } },
+  "backend_requirements": ["authenticate app users", "own the shared provider key", "apply existing quota/rate controls", "validate character/text/language", "do not log keys or raw private messages", "never silently replace the configured voice or model"]
+}

@@ -1,0 +1,74 @@
+name: PocketCompanion
+options:
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  PocketCompanion:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - path: Resources/Assets.xcassets
+      - path: Resources/DeepSeekChan
+        type: folder
+        buildPhase: resources
+      - path: Resources/AvatarStage
+        type: folder
+        buildPhase: resources
+      - path: Integrations/EmptyBoxVoice
+        type: folder
+        buildPhase: resources
+      - path: Resources/EmptyBox
+        type: folder
+        buildPhase: resources
+      - path: Resources/Splash
+        type: folder
+        buildPhase: resources
+    settings:
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+      PRODUCT_BUNDLE_IDENTIFIER: com.pocketcompanion.app
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1,2"
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_FILE: Resources/Info.plist
+      INFOPLIST_KEY_NSLocalNetworkUsageDescription: "用于连接同一 Wi-Fi 下电脑上的 DSH 桥接服务。"
+      INFOPLIST_KEY_CFBundleDisplayName: "伴屿"
+      INFOPLIST_KEY_NSMicrophoneUsageDescription: "用于和角色进行语音聊天。"
+      INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "用于将语音转为文字。"
+      INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "用于从相册添加聊天图片和表情包。"
+      INFOPLIST_KEY_NSMotionUsageDescription: "用于根据手机倾斜做视差与角色视线跟随。"
+      MARKETING_VERSION: "0.13.0"
+      CURRENT_PROJECT_VERSION: "30"
+  EmptyBoxTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests/EmptyBox
+    dependencies:
+      - target: PocketCompanion
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.pocketcompanion.emptybox.tests
+      SWIFT_VERSION: "5.0"
+      GENERATE_INFOPLIST_FILE: YES
+  PocketCompanionUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tests/UI
+    dependencies:
+      - target: PocketCompanion
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.pocketcompanion.uitests
+      SWIFT_VERSION: "5.0"
+      GENERATE_INFOPLIST_FILE: YES
+      TEST_TARGET_NAME: PocketCompanion
+schemes:
+  PocketCompanion:
+    build:
+      targets:
+        PocketCompanion: all
+    test:
+      targets:
+        - EmptyBoxTests
+        - PocketCompanionUITests

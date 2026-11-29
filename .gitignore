@@ -1,0 +1,18 @@
+# Generated Xcode files and build products
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+artifacts/
+*.ipa
+*.xcresult/
+xcuserdata/
+.DS_Store
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.mobileprovision
+dsh-bridge/config.json

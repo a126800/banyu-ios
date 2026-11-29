@@ -1,0 +1,92 @@
+[
+  {
+    "file": "normal-closed.png",
+    "archivePath": "images/chars/lin/front/normal.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "25c8d27843de8cba330d49bda050db5941714233bd98bef41f16978e01d84fd2"
+  },
+  {
+    "file": "normal-open.png",
+    "archivePath": "images/chars/lin/front/normal_say.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "0ea02781bf6f171729aa7f6aff940850503f29e2949079fcc7ba4a6fa73b9130"
+  },
+  {
+    "file": "happy-closed.png",
+    "archivePath": "images/chars/lin/front/smile.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "af090d583cf60c067ff875cf25865233e8f39871f4a5bd4f9f68710f202a7caa"
+  },
+  {
+    "file": "happy-open.png",
+    "archivePath": "images/chars/lin/front/smile_say.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "69dcf0be21fb547b48639067fddda24c5d22b18cd345ecbb454c6e4e8388749e"
+  },
+  {
+    "file": "angry-closed.png",
+    "archivePath": "images/chars/lin/front/angry.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "7c7767356d58e74388c2d2c4f54ee42d20797e44f38defa0df9b132032928fe1"
+  },
+  {
+    "file": "angry-open.png",
+    "archivePath": "images/chars/lin/front/angry_say.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "322abe5a80a37098d8231f9bbfe72286d0b2ef66bd0853c2f5cdc343a493b139"
+  },
+  {
+    "file": "sad-closed.png",
+    "archivePath": "images/chars/lin/front/sad.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "7bc9647e218033c8bcccbab211d2200613509f0cb7071dd6d53bc80bf8eaeec8"
+  },
+  {
+    "file": "sad-open.png",
+    "archivePath": "images/chars/lin/front/sad_say.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "41e123b1837ae4cf951d4f56fce186ae06bd86902f7b6c22e0869cf38d95d3b3"
+  },
+  {
+    "file": "shy-closed.png",
+    "archivePath": "images/chars/lin/front/shy.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "d308924f2c6a0b149cabfaafb75e3b9e081992f2ec1c85a5b1666635e67d15c3"
+  },
+  {
+    "file": "shy-open.png",
+    "archivePath": "images/chars/lin/front/shy_say.png",
+    "dimensions": [
+      747,
+      1450
+    ],
+    "sha256": "cb23ae446b99e5e4fbe0b321d31fa010f78407c90828787f3eda14d911e230e9"
+  }
+]

@@ -1,0 +1,92 @@
+[
+  {
+    "file": "normal-closed.png",
+    "archivePath": "images/chars/zuo/front/xf_normal.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "0a087d68e86904a3d8094226bc17cf294b501f8619b70f00399cbc51057ee7ba"
+  },
+  {
+    "file": "normal-open.png",
+    "archivePath": "images/chars/zuo/front/xf_normal_say.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "f2a9f47864a51b253f14ab99281f2cf6f70d9fa859cc024809f1b263c9eb1b44"
+  },
+  {
+    "file": "happy-closed.png",
+    "archivePath": "images/chars/zuo/front/xf_smile.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "c01153f43255a9b77f86be011170d9b572ecb7624db57483ee940e00a0ac0c83"
+  },
+  {
+    "file": "happy-open.png",
+    "archivePath": "images/chars/zuo/front/xf_smile_say.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "3d40a1bbe9807159fe07f6d9f7180d769a0b610732cf3c22a30f8321f3eaf94d"
+  },
+  {
+    "file": "angry-closed.png",
+    "archivePath": "images/chars/zuo/front/xf_angry.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "f8cfed4cb65ec31db630c9082da7579b92699a18d8886271135690676c1628e2"
+  },
+  {
+    "file": "angry-open.png",
+    "archivePath": "images/chars/zuo/front/xf_angry_say.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "575e5107eda14ce0eb46fdb8a6ffa2e8876acbe92b5448f3294cab6d1bb82a97"
+  },
+  {
+    "file": "sad-closed.png",
+    "archivePath": "images/chars/zuo/front/xf_worry.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "c5cb4d554a448fe49048a71f3482fa9d9484050658cd2229181da257cc61b4bc"
+  },
+  {
+    "file": "sad-open.png",
+    "archivePath": "images/chars/zuo/front/xf_worry_say.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "fdd1829695c568014a10a7ee550d2664265cd1b2305ab440421576086070084f"
+  },
+  {
+    "file": "shy-closed.png",
+    "archivePath": "images/chars/zuo/front/xf_shy.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "e745ccd95f835bc60821444363c5098e32b1a957b62337c19f09477ab1b381af"
+  },
+  {
+    "file": "shy-open.png",
+    "archivePath": "images/chars/zuo/front/xf_shy_say.png",
+    "dimensions": [
+      675,
+      1450
+    ],
+    "sha256": "8f8edd3715f64076016fdd43acf918e48b866d5791eeb7e825759e7c74b18982"
+  }
+]

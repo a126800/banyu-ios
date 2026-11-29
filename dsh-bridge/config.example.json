@@ -1,0 +1,14 @@
+{
+  "port": 3210,
+  "host": "0.0.0.0",
+  "token": "",
+  "dshCommand": "dsh",
+  "profile": "headless",
+  "workdir": "",
+  "permissionMode": "",
+  "approvalPolicy": "never",
+  "addDirs": [],
+  "jsonEvents": false,
+  "taskTimeoutMinutes": 20,
+  "maxMessageChars": 20000
+}

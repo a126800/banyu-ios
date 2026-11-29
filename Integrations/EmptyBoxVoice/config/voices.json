@@ -1,0 +1,43 @@
+{
+  "provider": "minimax",
+  "endpoint": "https://api.minimaxi.com/v1/t2a_v2",
+  "model": "speech-02-hd",
+  "stream": false,
+  "language_boost": "Japanese",
+  "audio_setting": {
+    "sample_rate": 44100,
+    "bitrate": 256000,
+    "format": "mp3",
+    "channel": 1
+  },
+  "characters": {
+    "load": {
+      "name": "Load",
+      "voice_id": "Japanese_IntellectualSenior",
+      "speed": 0.95,
+      "vol": 1,
+      "pitch": 0
+    },
+    "zj": {
+      "name": "左见",
+      "voice_id": "Japanese_SportyStudent",
+      "speed": 0.88,
+      "vol": 1,
+      "pitch": 0
+    },
+    "lc": {
+      "name": "林创",
+      "voice_id": "Japanese_InnocentBoy",
+      "speed": 0.9,
+      "vol": 1,
+      "pitch": 0
+    }
+  },
+  "translation": {
+    "default_enabled": false,
+    "endpoint": "https://api.deepseek.com/v1/chat/completions",
+    "model": "deepseek-chat",
+    "temperature": 0.3,
+    "max_tokens": 600
+  }
+}

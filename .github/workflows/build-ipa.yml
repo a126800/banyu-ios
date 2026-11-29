@@ -1,0 +1,165 @@
+name: Build iPhone IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out project
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Generate Xcode project
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -version -sdk iphoneos
+          if ! command -v xcodegen >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen generate --spec project.yml
+
+      - name: Build device app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project PocketCompanion.xcodeproj \
+            -scheme PocketCompanion -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/pocket-build" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+
+      - name: Verify and package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/pocket-build/Build/Products/Release-iphoneos/PocketCompanion.app"
+          plist="$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$plist" | grep -Fx iPhoneOS
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$plist" | grep -Fx AppIcon
+          icon=$(find "$app" -maxdepth 1 -name 'AppIcon*.png' -type f -print -quit)
+          test -n "$icon" && test -s "$icon"
+          # The app switcher, Settings and Spotlight use the small 60pt/40pt/29pt renditions.
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles' "$plist" | grep -F AppIcon60x60
+          # actool copies only some sizes as loose PNGs (usually AppIcon60x60@2x.png); the rest live in Assets.car.
+          ls -l "$app"/AppIcon*.png
+          small=$(find "$app" -maxdepth 1 -name 'AppIcon60x60*.png' -type f -size +0 -print -quit)
+          test -n "$small"
+          test -s "$app/Assets.car"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
+          xcrun lipo "$app/$executable" -verify_arch arm64
+          for role in load zuojian linchuang; do
+            test -s "$app/EmptyBox/$role/normal-closed.png"
+            test -s "$app/EmptyBox/$role/normal-open.png"
+          done
+          test -s "$app/DeepSeekChan/Credits.txt"
+          test -s "$app/AvatarStage/live2dcubismcore.min.js"
+          model=$(find "$app/DeepSeekChan" -name '*.moc3' -type f -print -quit)
+          test -n "$model" && test -s "$model"
+          mkdir -p "$RUNNER_TEMP/pocket-package/Payload" artifacts
+          ditto "$app" "$RUNNER_TEMP/pocket-package/Payload/PocketCompanion.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/pocket-package/Payload" artifacts/PocketCompanion.ipa
+          unzip -tq artifacts/PocketCompanion.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: PocketCompanion-IPA
+          path: artifacts/PocketCompanion.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Test audio sample conversion
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun swiftc Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/Samples.swift Sources/VoiceSamples.swift Sources/CloudVoices.swift \
+            Tests/VoiceSampleSmoke.swift -o "$RUNNER_TEMP/voice-sample-smoke"
+          "$RUNNER_TEMP/voice-sample-smoke"
+          xcrun swiftc Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/Samples.swift Sources/CloudVoices.swift \
+            Tests/UserContentSmoke.swift -o "$RUNNER_TEMP/user-content-smoke"
+          "$RUNNER_TEMP/user-content-smoke"
+          xcrun swiftc Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/SyncArchive.swift Sources/EmptyBoxSyncModels.swift Sources/Samples.swift Sources/CloudVoices.swift \
+            Tests/IntegrationSmoke.swift -o "$RUNNER_TEMP/integration-smoke"
+          "$RUNNER_TEMP/integration-smoke"
+
+      - name: Test iPhone renderer and sample picker
+        timeout-minutes: 22
+        shell: bash
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(v["udid"] for items in d["devices"].values() for v in items if "iPhone" in v["name"]))')
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild build -project PocketCompanion.xcodeproj -scheme PocketCompanion \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/pocket-simulator" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+          xcrun simctl install "$device" "$RUNNER_TEMP/pocket-simulator/Build/Products/Debug-iphonesimulator/PocketCompanion.app"
+          xcrun simctl launch "$device" com.pocketcompanion.app -companion deepseekChan --render-smoke
+          container=$(xcrun simctl get_app_container "$device" com.pocketcompanion.app data)
+          for count in $(seq 1 45); do
+            if test -s "$container/Documents/stage-check.json"; then break; fi
+            sleep 2
+          done
+          mkdir -p "$RUNNER_TEMP/iPhone-Checks"
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/iPhone-Checks/full-body.png"
+          cp "$container/Documents/stage-check.json" "$RUNNER_TEMP/iPhone-Checks/stage-check.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d); assert d["passed"] and d["mouthOpenAndStop"] and d["spectralForm"] and d["gestures"] == "Point" and d["maxTexture"] <= 2048' "$RUNNER_TEMP/iPhone-Checks/stage-check.json"
+          xcrun simctl terminate "$device" com.pocketcompanion.app
+          for theme in day night; do
+            xcrun simctl launch "$device" com.pocketcompanion.app -companion deepseekChan -appearanceTheme "$theme"
+            sleep 6
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/iPhone-Checks/$theme-room.png"
+            xcrun simctl terminate "$device" com.pocketcompanion.app
+            xcrun simctl launch "$device" com.pocketcompanion.app -companion deepseekChan -appearanceTheme "$theme" --chat-capture
+            sleep 6
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/iPhone-Checks/$theme-chat.png"
+            xcrun simctl terminate "$device" com.pocketcompanion.app
+          done
+          xcodebuild test -project PocketCompanion.xcodeproj -scheme PocketCompanion \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/pocket-simulator" \
+            -resultBundlePath "$RUNNER_TEMP/AvatarCheck.xcresult" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
+            -only-testing:EmptyBoxTests -only-testing:PocketCompanionUITests/AvatarSmokeTests -only-testing:PocketCompanionUITests/EmptyBoxSmokeTests
+
+      - name: Read simulator launch failures
+        if: failure()
+        shell: bash
+        run: |
+          find "$HOME/Library/Logs/DiagnosticReports" -name '*PocketCompanion*' -type f -exec tail -c 18000 {} \; || true
+          xcrun simctl spawn booted log show --last 5m --style compact \
+            --predicate 'process == "PocketCompanion" AND messageType == error' 2>/dev/null | tail -80 || true
+
+      - name: Export UI test attachments
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/iPhone-Checks/attachments"
+          if test -d "$RUNNER_TEMP/AvatarCheck.xcresult"; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/AvatarCheck.xcresult" --output-path "$RUNNER_TEMP/iPhone-Checks/attachments" || true
+          fi
+
+      - name: Save iPhone test screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iPhone-UI-Checks
+          path: |
+            ${{ runner.temp }}/AvatarCheck.xcresult
+            ${{ runner.temp }}/iPhone-Checks
+          if-no-files-found: ignore
+          retention-days: 7
