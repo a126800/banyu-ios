@@ -42,6 +42,7 @@ struct SettingsScreen: View {
     @State private var manualModel = false
     @State private var modelSearch = ""
     @State private var refresh = 0
+    @State private var characterRevision = 0
 
     private enum SettingsPanel: String, Identifiable {
         case models, naming, avatarFolder
@@ -81,7 +82,7 @@ struct SettingsScreen: View {
                     modelCard
                     if let role = selectedRole.embeddedRole {
                         EBSettingsVoiceEntry(store: chat.emptyBoxStore(voice: voice), chat: chat, role: role)
-                        sampleCard
+                        if chat.emptyBoxStore(voice: voice).character(role).voice.provider == .mimo { sampleCard.id(characterRevision) }
                     } else {
                         voiceCard
                         if voiceProvider == .mimo { sampleCard } else { cloudSampleCard }
@@ -121,6 +122,7 @@ struct SettingsScreen: View {
                 sampleStatus = nil
                 personaStatus = nil
             }
+            .onReceive(chat.emptyBoxStore(voice: voice).objectWillChange) { _ in characterRevision += 1 }
             .onChange(of: connectionSignature) { _ in if !testing { textStatus = nil } }
             .onChange(of: mimoKey) { _ in if !testingVoice { voiceStatus = nil } }
             .onChange(of: volcanoKey) { _ in if !testingVoice { voiceStatus = nil } }
@@ -494,9 +496,20 @@ struct SettingsScreen: View {
         let hasSample = !voiceItems.isEmpty
         return SettingsCard(title: "克隆音色", symbol: "person.wave.2.fill", caption: "用一段录音复刻声音 · 建议 5–15 秒清晰人声") {
             ToggleRow(title: "使用克隆音色", subtitle: hasSample ? "关闭后使用默认音色" : "先添加一个声音样本",
-                      isOn: Binding(get: { chat.settings.cloneRoles.contains(selectedRole) }, set: { enabled in
+                      isOn: Binding(get: {
+                          if let role = selectedRole.embeddedRole { return chat.emptyBoxStore(voice: voice).character(role).voice.voiceID != "default" }
+                          return chat.settings.cloneRoles.contains(selectedRole)
+                      }, set: { enabled in
                           if enabled { chat.settings.cloneRoles.insert(selectedRole) }
                           else { chat.settings.cloneRoles.remove(selectedRole) }
+                          if let role = selectedRole.embeddedRole {
+                              let store = chat.emptyBoxStore(voice: voice)
+                              var character = store.character(role)
+                              if character.voice.provider == .mimo {
+                                  character.voice.voiceID = enabled ? (active?.id ?? "default") : "default"
+                                  store.stopVoice(); store.updateCharacter(character)
+                              }
+                          }
                       }))
                 .disabled(!hasSample || converting || previewing)
             if hasSample {

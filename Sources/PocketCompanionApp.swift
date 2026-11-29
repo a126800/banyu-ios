@@ -322,6 +322,13 @@ final class ChatStore: ObservableObject {
         voiceSampleIDs = values
         persist(values, key: "voiceSampleIDs")
         if item == nil { settings.cloneRoles.remove(role) }
+        if let embedded = role.embeddedRole, let store = embeddedStore, store.ready {
+            var character = store.character(embedded)
+            if character.voice.provider == .mimo {
+                character.voice.voiceID = item?.id ?? "default"
+                store.stopVoice(); store.updateCharacter(character)
+            }
+        }
     }
 
     func installAvatar(_ source: URL, for role: Companion) async throws {
