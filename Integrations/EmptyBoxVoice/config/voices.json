@@ -1,6 +1,6 @@
 {
   "provider": "minimax",
-  "endpoint": "https://api.minimaxi.com/v1/t2a_v2",
+  "endpoint": "https://api.minimax.cn/v1/t2a_v2",
   "model": "speech-02-hd",
   "stream": false,
   "language_boost": "Japanese",

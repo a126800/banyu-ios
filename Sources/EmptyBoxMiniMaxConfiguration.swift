@@ -11,9 +11,10 @@ public enum CharacterVoice: String, CaseIterable, Codable, Identifiable, Sendabl
 public enum VoiceInputLanguage: String, Codable, CaseIterable, Sendable { case ja, zh }
 
 public enum VoiceError: LocalizedError, Equatable {
-    case invalidConfiguration, emptyText, textTooLong, missingKey, missingGroupID, missingTranslation
+    case invalidConfiguration, emptyText, textTooLong, missingKey, invalidKey, missingTranslation
     case invalidResponse, http(Int), provider(Int), invalidAudio, playbackFailed
     case endpointRequiresHTTPS
+    case providerDetail(Int, String, String?)
 
     public var errorDescription: String? {
         switch self {
@@ -21,15 +22,44 @@ public enum VoiceError: LocalizedError, Equatable {
         case .emptyText: return "没有可朗读的台词。"
         case .textTooLong: return "请将台词按短句拆分，每次不超过 2000 个字符。"
         case .missingKey: return "请先配置自己的 MiniMax Key。"
-        case .missingGroupID: return "MiniMax 还需要账户 GroupId；请到 MiniMax 控制台复制所属组 ID。"
+        case .invalidKey: return "MiniMax Key 格式异常，请只粘贴完整 API Key，不要包含换行或请求代码。"
         case .missingTranslation: return "中文配音需要先接入日文翻译服务。"
         case .invalidResponse: return "语音接口响应格式不正确。"
         case .http(let status): return "语音接口返回 HTTP \(status)，请检查账户或接口状态。"
-        case .provider(let code): return code == 1004 ? "MiniMax 1004：鉴权失败。请同时检查 API Key、GroupId 和接口区域。" : "MiniMax 业务状态码为 \(code)，请检查额度和音色/模型权限。"
+        case .provider(let code): return Self.providerMessage(code)
+        case .providerDetail(let code, let message, let trace):
+            return Self.providerMessage(code) + (message.isEmpty ? "" : "\n服务说明：" + message) + (trace.map { "\n请求编号：" + $0 } ?? "")
         case .invalidAudio: return "服务没有返回有效音频。"
         case .playbackFailed: return "音频播放失败。"
         case .endpointRequiresHTTPS: return "请配置有效的 HTTPS 语音接口地址。"
         }
+    }
+}
+
+extension VoiceError {
+    static func providerMessage(_ code: Int) -> String {
+        switch code {
+        case 1004: return "MiniMax 1004：鉴权失败。请确认这是 MiniMax 开放平台 API Key，且账号与国内／国际接口匹配；已保存不等于服务端验证通过。"
+        case 1008: return "MiniMax 1008：余额不足，请检查开放平台账户余额。"
+        case 1002, 1039: return "MiniMax 请求过于频繁，请稍后重试（\(code)）。"
+        case 2013: return "MiniMax 2013：请求参数无效，请检查所选模型和音色。"
+        default: return "MiniMax 请求失败（\(code)），请查看服务说明后重试。"
+        }
+    }
+}
+
+public enum MiniMaxCredential {
+    public static func normalize(_ input: String) throws -> String {
+        var value = input.replacingOccurrences(of: "\u{200B}", with: "").replacingOccurrences(of: "\u{FEFF}", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // Users sometimes copy the whole Authorization value rather than just its key.
+        if value.lowercased().hasPrefix("bearer ") { value = String(value.dropFirst(7)).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if value.count >= 2, let first = value.first, let last = value.last,
+           (first == "\"" && last == "\"") || (first == "'" && last == "'") { value = String(value.dropFirst().dropLast()) }
+        guard !value.isEmpty else { throw VoiceError.missingKey }
+        guard value.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+              value.unicodeScalars.allSatisfy({ $0.value >= 33 && $0.value <= 126 }) else { throw VoiceError.invalidKey }
+        return value
     }
 }
 
@@ -121,15 +151,28 @@ public enum VoiceText {
 
 public enum MiniMaxAudioDecoder {
     private struct Reply: Decodable {
-        struct Status: Decodable { let status_code: Int }
+        struct Status: Decodable { let status_code: Int; let status_msg: String? }
         struct Payload: Decodable { let audio: String? }
         let base_resp: Status
         let data: Payload?
+        let trace_id: String?
     }
 
-    public static func decode(_ response: Data) throws -> Data {
+    public static func failure(_ response: Data, redacting secrets: [String] = []) -> VoiceError? {
+        guard let reply = try? JSONDecoder().decode(Reply.self, from: response), reply.base_resp.status_code != 0 else { return nil }
+        guard let raw = reply.base_resp.status_msg, !raw.isEmpty else { return .provider(reply.base_resp.status_code) }
+        var message = raw
+        for secret in secrets where !secret.isEmpty { message = message.replacingOccurrences(of: secret, with: "[密钥已隐藏]") }
+        message = message.replacingOccurrences(of: #"(?i)Bearer\s+\S+"#, with: "Bearer [已隐藏]", options: .regularExpression)
+            .replacingOccurrences(of: #"[A-Za-z0-9_\-]{24,}"#, with: "[已隐藏]", options: .regularExpression)
+            .replacingOccurrences(of: #"[\r\n\t]+"#, with: " ", options: .regularExpression)
+        let trace = reply.trace_id.flatMap { value in value.count <= 80 && value.range(of: #"^[A-Za-z0-9_\-]+$"#, options: .regularExpression) != nil ? value : nil }
+        return .providerDetail(reply.base_resp.status_code, String(message.prefix(180)), trace)
+    }
+
+    public static func decode(_ response: Data, redacting secrets: [String] = []) throws -> Data {
         let reply = try JSONDecoder().decode(Reply.self, from: response)
-        guard reply.base_resp.status_code == 0 else { throw VoiceError.provider(reply.base_resp.status_code) }
+        if let failure = failure(response, redacting: secrets) { throw failure }
         guard let hex = reply.data?.audio, !hex.isEmpty else { throw VoiceError.invalidAudio }
         let digits = Array(hex.utf8)
         guard digits.count.isMultiple(of: 2) else { throw VoiceError.invalidAudio }

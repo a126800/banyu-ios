@@ -48,6 +48,9 @@ final class EmptyBoxSmokeTests: XCTestCase {
         app.buttons["关闭"].firstMatch.tap()
         app.buttons["eb-menu"].tap()
         XCTAssertTrue(app.buttons["eb-open-all-settings"].waitForExistence(timeout:8)); app.buttons["eb-open-all-settings"].tap()
+        let selector = app.buttons["settings-role-selector"]
+        XCTAssertTrue(selector.waitForExistence(timeout:8)); selector.tap()
+        app.buttons["settings-select-companion-zuojian"].tap()
         let voiceEntry=app.buttons["settings-embedded-voice"]
         for _ in 0..<12 { if voiceEntry.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(voiceEntry.waitForExistence(timeout:8)); voiceEntry.tap()

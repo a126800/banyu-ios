@@ -36,13 +36,11 @@ final class MiniMaxNetworkTests: XCTestCase {
     }
     func testEachMappedRoleSendsExactConfigurationAndOnlyHeaderKey() async throws {
         let session=session(); let configuration=try VoiceConfiguration.bundled()
-        UserDefaults.standard.set("test-group", forKey: EBMiniMax.groupIDPreference)
-        addTeardownBlock { UserDefaults.standard.removeObject(forKey: EBMiniMax.groupIDPreference) }
         for role in EBRole.allCases {
             var count=0
             MiniMaxMockURL.handler = { request in
                 count += 1; let body=try self.json(request); let preset=try XCTUnwrap(configuration.characters[role.miniMaxPreset.rawValue])
-                XCTAssertEqual(request.url?.absoluteString,configuration.endpoint.absoluteString + "?GroupId=test-group"); XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"),"Bearer offline-user-key")
+                XCTAssertEqual(request.url,configuration.endpoint); XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"),"Bearer offline-user-key")
                 XCTAssertEqual(body["model"] as? String,"speech-02-hd"); XCTAssertEqual(body["stream"] as? Bool,false)
                 XCTAssertEqual(body["language_boost"] as? String,"Japanese")
                 let voice=try XCTUnwrap(body["voice_setting"] as? [String:Any]); XCTAssertEqual(voice["voice_id"] as? String,preset.voice_id)
@@ -56,12 +54,32 @@ final class MiniMaxNetworkTests: XCTestCase {
             XCTAssertEqual(result,Data("ID3".utf8)); XCTAssertEqual(count,1)
         }
     }
-    func testMissingGroupIDFailsBeforeNetwork() async throws {
-        UserDefaults.standard.removeObject(forKey: EBMiniMax.groupIDPreference)
-        let service=try DirectMiniMaxVoiceService(configuration:.bundled(),session:session(),apiKey:{"offline"})
-        do { _ = try await service.audio(character:.load,text:"こんにちは",inputLanguage:.ja); XCTFail("Expected missing GroupId") }
-        catch VoiceError.missingGroupID { }
-        catch { XCTFail("Unexpected error: \(error)") }
+    func testGroupIDIsNotRequiredAndCopiedBearerPrefixIsNormalized() async throws {
+        var count = 0
+        MiniMaxMockURL.handler = { request in
+            count += 1
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer offline-user-key")
+            XCTAssertNil(request.url?.query)
+            return (200, "application/json", Data(#"{"base_resp":{"status_code":0},"data":{"audio":"494433"}}"#.utf8))
+        }
+        let service = try DirectMiniMaxVoiceService(configuration: .bundled(), session: session(), apiKey: { "  Bearer offline-user-key\n" })
+        _ = try await service.audio(character: .load, text: "こんにちは", inputLanguage: .ja)
+        XCTAssertEqual(count, 1)
+    }
+    func testHTTPAuthFailurePreservesRedactedProviderReasonWithoutRetry() async throws {
+        var count = 0
+        MiniMaxMockURL.handler = { _ in
+            count += 1
+            return (401, "application/json", Data(#"{"base_resp":{"status_code":1004,"status_msg":"invalid api key offline-key"},"trace_id":"trace-1004"}"#.utf8))
+        }
+        let service = try DirectMiniMaxVoiceService(configuration: .bundled(), session: session(), apiKey: { "offline-key" })
+        do { _ = try await service.audio(character: .lc, text: "こんにちは", inputLanguage: .ja); XCTFail("Expected auth error") }
+        catch {
+            let message = error.localizedDescription
+            XCTAssertTrue(message.contains("1004")); XCTAssertTrue(message.contains("鉴权失败"))
+            XCTAssertTrue(message.contains("trace-1004")); XCTAssertFalse(message.contains("offline-key"))
+        }
+        XCTAssertEqual(count, 1)
     }
     func testChineseTranslationAndAlreadyJapaneseSkip() async throws {
         var calls=0; var seen=""

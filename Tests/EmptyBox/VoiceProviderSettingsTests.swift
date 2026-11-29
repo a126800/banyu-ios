@@ -49,4 +49,31 @@ import XCTest
         let chat = ChatStore(), voice = Voice()
         XCTAssertTrue(chat.emptyBoxStore(voice: voice) === chat.emptyBoxStore(voice: voice))
     }
+    func testSharedPlatformRetainsIndependentVoicesAndCharacterData() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shared-voice-" + UUID().uuidString).appendingPathComponent("archive.json")
+        let store = EBStore(player: EBPlayer(Voice()), file: file)
+        defer { store.suspend() }
+        for role in EBRole.allCases {
+            var character = store.character(role)
+            character.voice.providerVoiceIDs = ["volcano": "volcano-" + role.rawValue]
+            character.displayName = "name-" + role.rawValue
+            store.updateCharacter(character)
+        }
+        let threads = store.archive.sessions.map(\.id)
+        try store.useSharedVoiceProvider(.volcano, chat: nil)
+        store.setSharedVoiceEnabled(true)
+        for role in EBRole.allCases {
+            let character = store.character(role)
+            XCTAssertEqual(character.voice.provider, .volcano)
+            XCTAssertEqual(character.voice.voiceID, "volcano-" + role.rawValue)
+            XCTAssertTrue(character.voice.enabled)
+            XCTAssertEqual(character.displayName, "name-" + role.rawValue)
+        }
+        try store.useSharedVoiceProvider(.mimo, chat: nil)
+        try store.useSharedVoiceProvider(.volcano, chat: nil)
+        XCTAssertEqual(store.archive.sessions.map(\.id), threads)
+        for role in EBRole.allCases { XCTAssertEqual(store.character(role).voice.voiceID, "volcano-" + role.rawValue) }
+        try await store.flush()
+    }
+
 }

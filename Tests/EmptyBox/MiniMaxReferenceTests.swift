@@ -58,12 +58,28 @@ final class MiniMaxConfigurationTests: XCTestCase {
         }
         XCTAssertThrowsError(try MiniMaxAudioDecoder.decode(Data(#"{"base_resp":{"status_code":1008}}"#.utf8)))
     }
+    func testCredentialNormalizationAndCorrectErrorCategories() throws {
+        XCTAssertEqual(try MiniMaxCredential.normalize(" Bearer 'test-key' "), "test-key")
+        XCTAssertEqual(try MiniMaxCredential.normalize("\u{200B}test-key\n"), "test-key")
+        XCTAssertThrowsError(try MiniMaxCredential.normalize("test\nkey"))
+        XCTAssertTrue(VoiceError.provider(1004).localizedDescription.contains("鉴权失败"))
+        XCTAssertFalse(VoiceError.provider(1004).localizedDescription.contains("余额不足"))
+        XCTAssertTrue(VoiceError.provider(1008).localizedDescription.contains("余额不足"))
+    }
+    func testOptionalLegacyGroupIDDoesNotBlockModernBearerOnlyEndpoint() throws {
+        let defaults = UserDefaults.standard, key = EBMiniMax.groupIDPreference
+        let previous = defaults.object(forKey: key)
+        defer { if let previous { defaults.set(previous, forKey: key) } else { defaults.removeObject(forKey: key) } }
+        defaults.removeObject(forKey: key)
+        XCTAssertEqual(try EBMiniMax.requestEndpoint("https://api.minimax.cn/v1/t2a_v2").absoluteString, "https://api.minimax.cn/v1/t2a_v2")
+        let url = try EBMiniMax.requestEndpoint("https://api.minimax.cn/v1/t2a_v2?GroupId=legacy")
+        XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, "legacy")
+    }
+
 }
 
 @MainActor
 final class MiniMaxReferenceServiceTests: XCTestCase {
-    override func setUp() { super.setUp(); UserDefaults.standard.set("test-group", forKey: EBMiniMax.groupIDPreference) }
-    override func tearDown() { UserDefaults.standard.removeObject(forKey: EBMiniMax.groupIDPreference); super.tearDown() }
     func testBackendRejectsNonHTTPSURL() {
         XCTAssertThrowsError(try BackendVoiceService(endpoint: URL(string: "http://example.invalid/api/voice")!))
     }

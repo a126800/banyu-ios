@@ -63,8 +63,7 @@ public final class DirectMiniMaxVoiceService: VoiceAudioService {
     }
 
     public func audio(character: CharacterVoice, text: String, inputLanguage: VoiceInputLanguage) async throws -> Data {
-        let key = try await apiKey().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { throw VoiceError.missingKey }
+        let key = try MiniMaxCredential.normalize(try await apiKey())
         let clean = try VoiceText.clean(text)
         let japanese: String
         switch inputLanguage {
@@ -84,8 +83,11 @@ public final class DirectMiniMaxVoiceService: VoiceAudioService {
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw VoiceError.invalidResponse }
-        guard (200..<300).contains(http.statusCode) else { throw VoiceError.http(http.statusCode) }
         guard data.count <= 64 * 1024 * 1024 else { throw VoiceError.invalidAudio }
-        return try MiniMaxAudioDecoder.decode(data)
+        guard (200..<300).contains(http.statusCode) else {
+            if let failure = MiniMaxAudioDecoder.failure(data, redacting: [key]) { throw failure }
+            throw VoiceError.http(http.statusCode)
+        }
+        return try MiniMaxAudioDecoder.decode(data, redacting: [key])
     }
 }

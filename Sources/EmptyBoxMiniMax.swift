@@ -11,6 +11,18 @@ enum EBMiniMax {
     static let keyAccount = "emptybox.minimax.user"
     static let endpointPreference = "emptybox.minimax.endpoint"
     static let groupIDPreference = "emptybox.minimax.groupID"
+    enum Region: String, CaseIterable {
+        case china, international, custom
+        var title: String { switch self { case .china: return "国内开放平台"; case .international: return "国际开放平台"; case .custom: return "自定义地址" } }
+        var endpoint: String { self == .international ? "https://api.minimax.io/v1/t2a_v2" : "https://api.minimax.cn/v1/t2a_v2" }
+        static func identify(_ endpoint: String) -> Region {
+            switch URL(string: endpoint)?.host?.lowercased() {
+            case "api.minimax.cn", "api.minimaxi.com": return .china
+            case "api.minimax.io", "api.minimax.chat": return .international
+            default: return .custom
+            }
+        }
+    }
     static let previewText = "……来てくれたんだ。ずっと待っていた。"
     // This configuration file is the sole source of model, preset, speed and encoding parameters.
     static func binding(for role: EBRole, preserving original: EBVoiceBinding) throws -> EBVoiceBinding {
@@ -39,7 +51,10 @@ enum EBMiniMax {
         guard var components = URLComponents(string: input) else { throw VoiceError.endpointRequiresHTTPS }
         let existing = components.queryItems?.first(where: { $0.name.caseInsensitiveCompare("GroupId") == .orderedSame })?.value
         let group = (existing ?? UserDefaults.standard.string(forKey: groupIDPreference) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !group.isEmpty else { throw VoiceError.missingGroupID }
+        guard !group.isEmpty else {
+            guard let url = components.url else { throw VoiceError.endpointRequiresHTTPS }
+            return url
+        }
         var items = components.queryItems ?? []
         if existing == nil { items.append(URLQueryItem(name: "GroupId", value: group)) }
         components.queryItems = items

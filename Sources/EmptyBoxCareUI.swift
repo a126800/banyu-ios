@@ -94,7 +94,7 @@ import SwiftUI
                         EBDiagnosticLine("文字模型", settings.model)
                         EBDiagnosticLine("文字凭据", Secrets.read(settings.provider.rawValue).isEmpty ? "未配置" : "已保存在Keychain")
                         EBDiagnosticLine("视觉模型", settings.visionModel ?? "未配置")
-                        EBDiagnosticLine("MiniMax凭据", Secrets.read(EBMiniMax.keyAccount).isEmpty ? "请到角色卡检查" : "已保存")
+                        EBDiagnosticLine("MiniMax凭据", Secrets.read(EBMiniMax.keyAccount).isEmpty ? "请到设置→语音回复检查" : "已保存")
                     }
                     VStack(spacing: 6) {
                         ForEach(EBRole.allCases) { role in

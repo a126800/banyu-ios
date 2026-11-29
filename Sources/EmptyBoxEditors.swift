@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 @MainActor
 struct EBCharacterEditor: View {
     @ObservedObject var store: EBStore
-    let role: EBRole
+    @State private var role: EBRole
     var chat: ChatStore? = nil
     var voiceFirst = false
     var includeVoice = false
@@ -18,7 +18,7 @@ struct EBCharacterEditor: View {
     @State private var importing = false
 
     init(store: EBStore, role: EBRole, chat: ChatStore? = nil, voiceFirst: Bool = false, includeVoice: Bool? = nil) {
-        self.store = store; self.role = role; self.chat = chat; self.voiceFirst = voiceFirst; self.includeVoice = includeVoice ?? voiceFirst
+        self.store = store; _role = State(initialValue: role); self.chat = chat; self.voiceFirst = voiceFirst; self.includeVoice = includeVoice ?? voiceFirst
         _value = State(initialValue: store.character(role))
     }
 
@@ -26,12 +26,14 @@ struct EBCharacterEditor: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 16) {
-                    if includeVoice && voiceFirst { voiceSection }
-                    EBReveal(delay: 0) { identityCard }
-                    EBReveal(delay: 0.05) { personaCard }
-                    if includeVoice && !voiceFirst { EBReveal(delay: 0.10) { voiceSection } }
-                    EBReveal(delay: 0.15) { artSection }
-                    EBReveal(delay: 0.20) { memoryCard }
+                    if includeVoice {
+                        voiceSection
+                    } else {
+                        identityCard
+                        personaCard
+                        artSection
+                        memoryCard
+                    }
                     if let notice {
                         Text(notice).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundColor(.orange)
                             .padding(12).frame(maxWidth: .infinity, alignment: .leading).glass(16)
@@ -41,17 +43,27 @@ struct EBCharacterEditor: View {
             .ebScreenChrome()
             .navigationTitle("")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                ToolbarItem(placement: .principal) { EBHoloTitle(text: value.displayName, size: 17) }
-                ToolbarItem(placement: .confirmationAction) { Button("保存") { persist(); if notice == nil { dismiss() } } }
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() }.accessibilityIdentifier("eb-editor-close") }
+                ToolbarItem(placement: .principal) {
+                    if includeVoice {
+                        Menu {
+                            ForEach(EBRole.allCases) { next in
+                                Button(store.character(next).displayName) {
+                                    persist()
+                                    guard notice == nil else { return }
+                                    store.stopVoice(); previewVoice.stopPlayback(); key = ""
+                                    role = next; value = store.character(next)
+                                }.accessibilityIdentifier("voice-settings-role-" + next.rawValue)
+                            }
+                        } label: { Label(value.displayName + " · 音色", systemImage: "chevron.down") }
+                        .accessibilityIdentifier("voice-settings-role-selector")
+                    } else { EBHoloTitle(text: value.displayName, size: 17) }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { persist(); if notice == nil { dismiss() } }.accessibilityIdentifier("eb-editor-save") }
             }
         }
         .navigationViewStyle(.stack)
-        .onChange(of: value.voice.provider) { provider in
-            store.stopVoice(); key = ""
-            switchProvider(provider)
-        }
-        .onAppear { if value.voice.provider == .breeze || value.voice.provider == .mimo { value.voice.language = .chinese } }
+        .onAppear { if includeVoice && (value.voice.provider == .breeze || value.voice.provider == .mimo) { value.voice.language = .chinese } }
         .onDisappear { store.stopVoice(); previewVoice.stopPlayback() }
         .sheet(item: $editing) { preset in
             EBPersonaEditor(value: preset) { updated in
@@ -110,7 +122,11 @@ struct EBCharacterEditor: View {
 
     private var voiceSection: some View {
         EBGroup(title: "语音回复 · \(value.voice.status)") {
-            EBToggleRow(title: "开启该角色配音", isOn: Binding(get: { value.voice.enabled }, set: { enabled in value.voice.enabled = enabled; persist() }))
+            Text("三角色共用语音平台、密钥和配音开关；上方切换人物后可分别选择音色。")
+                .font(.system(size: 12)).foregroundColor(theme.secondary)
+            EBToggleRow(title: "开启三个角色的配音", isOn: Binding(get: { value.voice.enabled }, set: { enabled in
+                store.setSharedVoiceEnabled(enabled); value.voice.enabled = enabled
+            }))
                 .accessibilityIdentifier("eb-voice-enabled")
             if value.voice.provider == .custom {
                 pickerRow("声线类型", selection: $value.voice.kind) {
@@ -119,7 +135,7 @@ struct EBCharacterEditor: View {
                     Text("非游戏原声 · 日语音色").tag(EBVoiceBinding.Kind.alternative)
                 }
             }
-            pickerRow("语音接口", selection: $value.voice.provider) {
+            pickerRow("语音接口", selection: Binding(get: { value.voice.provider }, set: switchProvider)) {
                 Text("MiniMax · 固定日语音色").tag(EBVoiceBinding.Provider.minimax)
                 Text("小米 MiMo").tag(EBVoiceBinding.Provider.mimo)
                 Text("自定义合成接口").tag(EBVoiceBinding.Provider.custom)
@@ -135,11 +151,17 @@ struct EBCharacterEditor: View {
                     Text("Japanese · MP3 · \(configuration.audio_setting.sample_rate) Hz · \(configuration.audio_setting.bitrate) bit/s · 单声道")
                         .font(.system(size: 12)).foregroundColor(theme.secondary)
                 }
-                EBTextField(title: "账户区域 HTTPS 合成地址", text: $value.voice.endpoint, keyboard: .URL)
-                EBTextField(title: "MiniMax GroupId（账户所属组）", text: Binding(get: { UserDefaults.standard.string(forKey: EBMiniMax.groupIDPreference) ?? "" }, set: { UserDefaults.standard.set($0, forKey: EBMiniMax.groupIDPreference) }))
-                    .accessibilityIdentifier("eb-minimax-groupid")
+                pickerRow("MiniMax 账户来源", selection: Binding(get: { EBMiniMax.Region.identify(value.voice.endpoint) }, set: { region in
+                    if region != .custom { value.voice.endpoint = region.endpoint }
+                    store.stopVoice()
+                })) {
+                    ForEach(EBMiniMax.Region.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                EBTextField(title: "账户对应的 HTTPS 合成地址", text: $value.voice.endpoint, keyboard: .URL)
+                Text("国内与国际平台密钥分别匹配对应接口；不自动切换区域，也不自动重发请求。")
+                    .font(.system(size: 12)).foregroundColor(theme.secondary)
                 EBSecureField(title: "我的 MiniMax Key（空白保留已有）", text: $key).accessibilityIdentifier("eb-minimax-key")
-                Text(Secrets.read(EBMiniMax.keyAccount).isEmpty ? "未配置个人 Key" : "个人 Key 已保存在钥匙串").font(.system(size: 12)).foregroundColor(theme.secondary)
+                Text(Secrets.read(EBMiniMax.keyAccount).isEmpty ? "未配置个人 Key" : "Key 已保存 · 尚不代表服务端验证通过").font(.system(size: 12)).foregroundColor(theme.secondary)
                 Text(store.previewState.isEmpty ? "日语试听就绪" : store.previewState).font(.system(size: 12)).foregroundColor(theme.secondary).accessibilityIdentifier("eb-preview-status")
                 HStack(spacing: 10) {
                     Button { persist(); if notice == nil { store.preview(role) } } label: { EBActionLabel(title: "当前人物试听", symbol: "play.circle", prominent: true) }
@@ -147,7 +169,7 @@ struct EBCharacterEditor: View {
                     Button { store.stopVoice() } label: { EBActionLabel(title: "停止", symbol: "stop.circle", prominent: false) }
                         .buttonStyle(PressableStyle()).accessibilityIdentifier("eb-voice-stop")
                 }
-                Text("个人 BYOK 模式，三角色共用 Key 和 GroupId。MiniMax T2A 请求会把 GroupId 拼到接口地址；没有 GroupId 时服务端会返回 1004 鉴权失败。试听不调用翻译服务。")
+                Text("三角色共用你自己的 MiniMax 开放平台 Key。1004 表示鉴权失败，1008 表示余额不足；使用下方试听可实际验证账号。默认使用官方日语音色，非游戏原声。")
                     .font(.system(size: 12)).foregroundColor(theme.secondary)
             } else {
                 languagePicker
@@ -222,28 +244,11 @@ struct EBCharacterEditor: View {
         }
     }
     private func switchProvider(_ provider: EBVoiceBinding.Provider) {
-        notice = nil; previewVoice.stopPlayback()
-        if provider == .minimax {
-            do { value.voice = try EBMiniMax.binding(for: role, preserving: value.voice) }
-            catch { notice = "读取固定音色失败。" }
-            return
-        }
-        value.voice.kind = .alternative
-        value.voice.configurationSignature = nil
-        value.voice.endpoint = ""; value.voice.model = ""
-        value.voice.language = .chinese
-        value.voice.supportsJapaneseSynthesis = false
-        let companion = Companion(rawValue: role.rawValue)
-        switch provider {
-        case .volcano: value.voice.voiceID = value.voice.providerVoiceIDs?[provider.rawValue] ?? chat?.cloudVoiceID(for: companion, provider: .volcano) ?? VolcanoTTS.defaultVoice
-        case .breeze: value.voice.voiceID = value.voice.providerVoiceIDs?[provider.rawValue] ?? chat?.cloudVoiceID(for: companion, provider: .breeze) ?? ""
-        case .mimo:
-            value.voice.voiceID = value.voice.providerVoiceIDs?[provider.rawValue] ?? chat?.selectedVoice(for: companion)?.id ?? "default"
-        case .custom:
-            value.voice.kind = .unconfigured; value.voice.voiceID = value.voice.providerVoiceIDs?[provider.rawValue] ?? ""
-            value.voice.endpoint = ""; value.voice.model = ""
-        case .minimax: break
-        }
+        notice = nil; previewVoice.stopPlayback(); key = ""
+        do {
+            try store.useSharedVoiceProvider(provider, chat: chat)
+            value.voice = store.character(role).voice
+        } catch { notice = error.localizedDescription }
     }
 
     private var artSection: some View {
@@ -292,23 +297,32 @@ struct EBCharacterEditor: View {
 
     private func persist() {
         notice = nil
-        guard !value.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { notice = "显示名称不能为空。"; return }
-        if value.voice.provider == .minimax {
-            do {
-                try EBMiniMax.validateEndpoint(value.voice.endpoint)
-                UserDefaults.standard.set(value.voice.endpoint, forKey: EBMiniMax.endpointPreference)
-                _ = try EBMiniMax.requestEndpoint(value.voice.endpoint)
-                value.voice = try EBMiniMax.binding(for: role, preserving: value.voice)
-            } catch { notice = "请填写有效的 HTTPS 合成地址。"; return }
+        if !includeVoice {
+            guard !value.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { notice = "显示名称不能为空。"; return }
+            // Editing a persona must neither validate nor overwrite unrelated voice settings.
+            value.voice = store.character(role).voice
+            store.updateCharacter(value)
+            return
         }
         do {
-            if !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { try Secrets.save(keyAccount, value: key); key = "" }
+            if value.voice.provider == .minimax {
+                try EBMiniMax.validateEndpoint(value.voice.endpoint)
+                UserDefaults.standard.set(value.voice.endpoint, forKey: EBMiniMax.endpointPreference)
+                value.voice = try EBMiniMax.binding(for: role, preserving: value.voice)
+            }
+            if !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let credential = value.voice.provider == .minimax ? try MiniMaxCredential.normalize(key) : key.trimmingCharacters(in: .whitespacesAndNewlines)
+                try Secrets.save(keyAccount, value: credential); key = ""
+            }
             var remembered = value.voice.providerVoiceIDs ?? [:]
             remembered[value.voice.provider.rawValue] = value.voice.voiceID
             value.voice.providerVoiceIDs = remembered
-            store.updateCharacter(value)
-        } catch { notice = "密钥保存失败，配置尚未应用。" }
+            var character = store.character(role)
+            character.voice = value.voice
+            store.updateCharacter(character)
+        } catch { notice = error.localizedDescription }
     }
+
 }
 
 @MainActor
