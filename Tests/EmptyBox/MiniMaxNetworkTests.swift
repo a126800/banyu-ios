@@ -56,6 +56,13 @@ final class MiniMaxNetworkTests: XCTestCase {
             XCTAssertEqual(result,Data("ID3".utf8)); XCTAssertEqual(count,1)
         }
     }
+    func testMissingGroupIDFailsBeforeNetwork() async throws {
+        UserDefaults.standard.removeObject(forKey: EBMiniMax.groupIDPreference)
+        let service=try DirectMiniMaxVoiceService(configuration:.bundled(),session:session(),apiKey:{"offline"})
+        do { _ = try await service.audio(character:.load,text:"こんにちは",inputLanguage:.ja); XCTFail("Expected missing GroupId") }
+        catch VoiceError.missingGroupID { }
+        catch { XCTFail("Unexpected error: \(error)") }
+    }
     func testChineseTranslationAndAlreadyJapaneseSkip() async throws {
         var calls=0; var seen=""
         MiniMaxMockURL.handler = { request in

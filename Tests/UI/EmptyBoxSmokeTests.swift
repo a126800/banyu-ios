@@ -43,6 +43,14 @@ final class EmptyBoxSmokeTests: XCTestCase {
         continueAfterFailure = false
         let app=XCUIApplication(); app.launchArguments=["--emptybox-ui-smoke"]; app.launch()
         XCTAssertTrue(app.buttons["eb-card"].waitForExistence(timeout:15)); app.buttons["eb-card"].tap()
+        XCTAssertTrue(app.buttons["eb-new-persona"].waitForExistence(timeout:8))
+        XCTAssertFalse(app.descendants(matching: .any)["eb-voice-provider"].exists)
+        app.buttons["关闭"].firstMatch.tap()
+        app.buttons["eb-menu"].tap()
+        XCTAssertTrue(app.buttons["eb-open-all-settings"].waitForExistence(timeout:8)); app.buttons["eb-open-all-settings"].tap()
+        let voiceEntry=app.buttons["settings-embedded-voice"]
+        for _ in 0..<12 { if voiceEntry.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(voiceEntry.waitForExistence(timeout:8)); voiceEntry.tap()
         let toggle=app.switches["eb-voice-enabled"]
         for _ in 0..<12 {
             if toggle.exists && toggle.isHittable && toggle.frame.maxY < app.frame.maxY - 100 { break }
