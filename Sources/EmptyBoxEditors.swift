@@ -136,7 +136,7 @@ struct EBCharacterEditor: View {
                         .font(.system(size: 12)).foregroundColor(theme.secondary)
                 }
                 EBTextField(title: "账户区域 HTTPS 合成地址", text: $value.voice.endpoint, keyboard: .URL)
-                EBTextField(title: "MiniMax GroupId（账户所属组）", text: Binding(get: { UserDefaults.standard.string(forKey: EBMiniMax.groupIDPreference) ?? "" }, set: { UserDefaults.standard.set($0, forKey: EBMiniMax.groupIDPreference) })
+                EBTextField(title: "MiniMax GroupId（账户所属组）", text: Binding(get: { UserDefaults.standard.string(forKey: EBMiniMax.groupIDPreference) ?? "" }, set: { UserDefaults.standard.set($0, forKey: EBMiniMax.groupIDPreference) }))
                     .accessibilityIdentifier("eb-minimax-groupid")
                 EBSecureField(title: "我的 MiniMax Key（空白保留已有）", text: $key).accessibilityIdentifier("eb-minimax-key")
                 Text(Secrets.read(EBMiniMax.keyAccount).isEmpty ? "未配置个人 Key" : "个人 Key 已保存在钥匙串").font(.system(size: 12)).foregroundColor(theme.secondary)
