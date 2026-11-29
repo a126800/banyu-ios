@@ -85,13 +85,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcrun swiftc Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/Samples.swift Sources/VoiceSamples.swift Sources/CloudVoices.swift \
+          xcrun swiftc Sources/EmptyBoxModels.swift Sources/EmptyBoxExperiences.swift Sources/EmptyBoxSyncModels.swift Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/Samples.swift Sources/VoiceSamples.swift Sources/CloudVoices.swift \
             Tests/VoiceSampleSmoke.swift -o "$RUNNER_TEMP/voice-sample-smoke"
           "$RUNNER_TEMP/voice-sample-smoke"
-          xcrun swiftc Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/Samples.swift Sources/CloudVoices.swift \
+          xcrun swiftc Sources/EmptyBoxModels.swift Sources/EmptyBoxExperiences.swift Sources/EmptyBoxSyncModels.swift Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/Samples.swift Sources/CloudVoices.swift \
             Tests/UserContentSmoke.swift -o "$RUNNER_TEMP/user-content-smoke"
           "$RUNNER_TEMP/user-content-smoke"
-          xcrun swiftc Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/SyncArchive.swift Sources/EmptyBoxSyncModels.swift Sources/Samples.swift Sources/CloudVoices.swift \
+          xcrun swiftc Sources/EmptyBoxModels.swift Sources/EmptyBoxExperiences.swift Sources/EmptyBoxSyncModels.swift Sources/Companion.swift Sources/UserContent.swift Sources/APICompatibility.swift Sources/Services.swift Sources/ReplyStream.swift Sources/SyncArchive.swift Sources/Samples.swift Sources/CloudVoices.swift \
             Tests/IntegrationSmoke.swift -o "$RUNNER_TEMP/integration-smoke"
           "$RUNNER_TEMP/integration-smoke"
 
