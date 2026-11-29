@@ -1,0 +1,51 @@
+name: Validate character settings
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null; then HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen; fi
+          xcodegen generate --spec project.yml
+      - name: Test character settings, speech pipeline and room regressions
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(v["udid"] for items in d["devices"].values() for v in items if "iPhone" in v["name"]))')
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild test -project PocketCompanion.xcodeproj -scheme PocketCompanion \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/settings-simulator" \
+            -resultBundlePath "$RUNNER_TEMP/SettingsCheck.xcresult" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
+            -only-testing:EmptyBoxTests -only-testing:PocketCompanionUITests/UnifiedSettingsTests \
+            -only-testing:PocketCompanionUITests/RoleSwitchTests -only-testing:PocketCompanionUITests/RoomLayoutTests \
+            -only-testing:PocketCompanionUITests/AvatarSmokeTests -only-testing:PocketCompanionUITests/EmptyBoxSmokeTests
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/settings-screenshots"
+          if test -d "$RUNNER_TEMP/SettingsCheck.xcresult"; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/SettingsCheck.xcresult" --output-path "$RUNNER_TEMP/settings-screenshots"
+          fi
+      - name: Upload validation results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Settings-Checks
+          path: |
+            ${{ runner.temp }}/SettingsCheck.xcresult
+            ${{ runner.temp }}/settings-screenshots
+          if-no-files-found: ignore
+          retention-days: 7
