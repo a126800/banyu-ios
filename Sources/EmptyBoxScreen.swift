@@ -220,7 +220,7 @@ struct EmptyBoxScreen: View {
         .contentShape(Rectangle())
         .onTapGesture { if focusRole != nil { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { immersive.toggle() } } }
         .accessibilityElement(children: .contain)
-        .techCorners(active: true, length: 20)
+        .techCorners(length: 20, active: true)
     }
     private func portrait(_ role: EBRole) -> some View {
         let character = store.character(role)
@@ -269,7 +269,7 @@ struct EmptyBoxScreen: View {
             .onTapGesture { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { expandedSubtitle.toggle() } }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).glass(20)
-        .techCorners(active: true, length: 10, lineWidth: 1.2)
+        .techCorners(length: 10, lineWidth: 1.2, active: true)
         .padding(.horizontal, 14).padding(.top, 4)
         .accessibilityIdentifier("eb-subtitle")
     }

@@ -127,7 +127,7 @@ import SwiftUI
             if let error = store.problem { Text(error).font(.system(size: 12)).foregroundColor(theme.danger) }
         }
         .padding(16).frame(maxWidth: .infinity).glass(24)
-        .energyBorder(24, active: active).techCorners(active: active, length: 14)
+        .energyBorder(24, active: active).techCorners(length: 14, active: active)
     }
 
     private var controls: some View {

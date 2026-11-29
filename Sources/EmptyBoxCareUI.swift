@@ -12,8 +12,7 @@ import SwiftUI
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                EBReveal(delay: 0) { EBGroup(title: "前台主动关心", highlighted: true,
-                        caption: "页面打开且闲暇时才生成，每角色至少间隔1小时。安静时段、输入中或请勿打扰不会打断；不承诺后台准点联网生成。") {
+                EBReveal(delay: 0) { EBGroup(title: "前台主动关心", caption: "页面打开且闲暇时才生成，每角色至少间隔1小时。安静时段、输入中或请勿打扰不会打断；不承诺后台准点联网生成。", highlighted: true) {
                     VStack(spacing: 8) {
                         ForEach(EBRole.allCases) { role in
                             EBToggleRow(title: store.character(role).displayName, isOn: Binding(

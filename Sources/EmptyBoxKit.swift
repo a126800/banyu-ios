@@ -69,7 +69,7 @@ struct EBGroup<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .glass(22, glow: highlighted)
         .energyBorder(22, active: highlighted)
-        .techCorners(active: highlighted, length: 12)
+        .techCorners(length: 12, active: highlighted)
     }
 }
 
@@ -308,7 +308,7 @@ struct EBPortraitFrame<Content: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .energyBorder(cornerRadius, active: energy)
             .flowingBorder(cornerRadius, active: !energy, lineWidth: 1)
-            .techCorners(active: energy, length: 16)
+            .techCorners(length: 16, active: energy)
             .shadow(color: theme.glow.opacity(glow ? (energy ? 0.32 : 0.22) : 0), radius: energy ? 22 : 16)
     }
 }
