@@ -3,9 +3,8 @@ import SwiftUI
 @main
 @MainActor
 struct PocketCompanionApp: App {
-    @StateObject private var chat = ChatStore()
-    @StateObject private var voice = Voice()
     init() {
+        // Install startup tracking before chat, audio or room state is constructed.
         LaunchGuard.start()
         LaunchGuard.mark("App 初始化")
         #if DEBUG
@@ -16,23 +15,71 @@ struct PocketCompanionApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
-            SplashHost(chat: chat) {
-                Group {
-                #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("--emptybox-ui-smoke") || ProcessInfo.processInfo.arguments.contains("--emptybox-flow-smoke") {
-                    EmptyBoxScreen(chat: chat, voice: voice)
-                } else if ProcessInfo.processInfo.arguments.contains("--sample-picker-smoke") {
-                    SettingsScreen(chat: chat)
-                } else {
-                    ChatScreen(chat: chat, voice: voice)
+        WindowGroup { StartupRoot() }
+    }
+}
+
+/// Commit a small first scene before resolving the larger room's generic metadata.
+@MainActor
+private final class StartupSession: ObservableObject {
+    @Published private(set) var content: AnyView?
+    private var scheduled = false
+
+    func prepare() {
+        guard !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            LaunchGuard.mark("首帧后初始化聊天与语音")
+            let chat = ChatStore()
+            let voice = Voice()
+            self.content = AnyView(CompanionContent(chat: chat, voice: voice))
+        }
+    }
+}
+
+@MainActor
+private struct StartupRoot: View {
+    @StateObject private var session = StartupSession()
+
+    var body: some View {
+        Group {
+            if let content = session.content {
+                content
+            } else {
+                VStack(spacing: 16) {
+                    Text("伴屿").font(.system(size: 32, weight: .semibold))
+                    ProgressView()
+                    Text("正在打开…").font(.subheadline)
                 }
-                #else
-                ChatScreen(chat: chat, voice: voice)
-                #endif
-                }.modifier(CompanionThemeScope())
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundColor(.white)
+                .background(Color(red: 0.04, green: 0.07, blue: 0.15).ignoresSafeArea())
+                .accessibilityIdentifier("startup-screen")
+                .onAppear { session.prepare() }
             }
         }
+    }
+}
+
+@MainActor
+private struct CompanionContent: View {
+    @ObservedObject var chat: ChatStore
+    @ObservedObject var voice: Voice
+
+    private var screen: AnyView {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--emptybox-ui-smoke") || ProcessInfo.processInfo.arguments.contains("--emptybox-flow-smoke") {
+            return AnyView(EmptyBoxScreen(chat: chat, voice: voice))
+        }
+        if ProcessInfo.processInfo.arguments.contains("--sample-picker-smoke") {
+            return AnyView(SettingsScreen(chat: chat))
+        }
+        #endif
+        return AnyView(ChatScreen(chat: chat, voice: voice))
+    }
+
+    var body: some View {
+        AnyView(SplashHost(chat: chat) { screen }.modifier(CompanionThemeScope()))
     }
 }
 

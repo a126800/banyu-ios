@@ -39,6 +39,7 @@ enum LaunchGuard {
         defaults.set(false, forKey: forceSafeKey)
         defaults.set(true, forKey: inProgressKey)
         defaults.synchronize()
+        try? FileManager.default.removeItem(at: logURL.deletingLastPathComponent().appendingPathComponent("startup-ready.json"))
         trimLog()
         let info = Bundle.main.infoDictionary
         let version = (info?["CFBundleShortVersionString"] as? String ?? "?") + " (" + (info?["CFBundleVersion"] as? String ?? "?") + ")"
@@ -51,10 +52,17 @@ enum LaunchGuard {
               + (safeMode ? " · 安全模式（\(forced ? "手动" : "上次启动失败")）" : "") + "\n")
         installCrashHandlers()
         startHangWatch()
-        // Running for a while without trouble = this version starts fine on this phone.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+    }
+
+    /// A timer alone does not prove that a usable scene reached the screen.
+    static func interfaceReady() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             UserDefaults.standard.set(false, forKey: LaunchGuard.inProgressKey)
-            LaunchGuard.mark("启动稳定（12 秒内没有出问题）")
+            LaunchGuard.mark("主界面已显示")
+            let marker = logURL.deletingLastPathComponent().appendingPathComponent("startup-ready.json")
+            if let data = try? JSONSerialization.data(withJSONObject: ["ready": true, "safeMode": safeMode, "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"]) {
+                try? data.write(to: marker, options: .atomic)
+            }
         }
     }
 

@@ -37,7 +37,7 @@ struct ChatScreen: View {
         var id: String { rawValue }
     }
 
-    var body: some View {
+    private var roomLayout: some View {
         GeometryReader { layout in
             let compact = typing || layout.size.height < 470
             let bottomInset: Double = chatting ? 88 : 161
@@ -106,6 +106,11 @@ struct ChatScreen: View {
             }.frame(maxWidth: 660).frame(maxWidth: .infinity)
         }
         .foregroundColor(theme.text).background(theme.background.ignoresSafeArea()).tint(theme.accent)
+    }
+
+    // Bound generic metadata work at the presentation seam on iOS 16.
+    private var roomPresentations: AnyView {
+        AnyView(roomLayout
         .fullScreenCover(isPresented: $emptyBox) {
             EmptyBoxScreen(chat: chat, voice: voice, focusRole: chat.companion.embeddedRole).modifier(CompanionThemeScope())
         }
@@ -131,6 +136,11 @@ struct ChatScreen: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showMemories = false } } }
             }.navigationViewStyle(.stack).modifier(CompanionThemeScope())
         }
+        )
+    }
+
+    private var observedRoom: AnyView {
+        AnyView(roomPresentations
         .onChange(of: scenePhase) { phase in
             if phase == .background { voiceMode = false; chat.cancel(); voice.stopPlayback(); voice.cancelRecording(); chat.flushPendingWrites() }
             if phase == .active {
@@ -167,6 +177,11 @@ struct ChatScreen: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { imagePreview = nil } } }
             }.navigationViewStyle(.stack)
         }
+        )
+    }
+
+    var body: some View {
+        AnyView(observedRoom
         .task(id: chat.settings.proactive != false) {
             guard chat.settings.proactive != false else { return }
             while !Task.isCancelled {
@@ -181,6 +196,7 @@ struct ChatScreen: View {
         }
         .onAppear {
             LaunchGuard.mark("房间界面出现")
+            LaunchGuard.interfaceReady()
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--chat-capture") { chatting = true }
             if ProcessInfo.processInfo.arguments.contains("--theme-ui-smoke") { return }
@@ -194,6 +210,7 @@ struct ChatScreen: View {
         .onChange(of: chat.splashing) { showing in
             if !showing, !LaunchGuard.safeMode { startRoom() }
         }
+        )
     }
 
     /// First things she does in the room: shoot the sticker pack once, or wave and say hi.
