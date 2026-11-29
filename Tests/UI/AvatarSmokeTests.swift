@@ -4,7 +4,7 @@ final class AvatarSmokeTests: XCTestCase {
     func testThemesSwitchAndPersist() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--theme-ui-smoke", "--reset-theme"]
+        app.launchArguments = ["--theme-ui-smoke", "--reset-theme", "-companion", "deepseekChan"]
         app.launch()
         let quick = app.buttons["quick-theme-toggle"]
         XCTAssertTrue(quick.waitForExistence(timeout: 10))
@@ -19,7 +19,7 @@ final class AvatarSmokeTests: XCTestCase {
         XCTAssertEqual(quick.label, "切换到极光白昼")
         capture(app, "Night room")
         app.terminate()
-        app.launchArguments = ["--theme-ui-smoke"]
+        app.launchArguments = ["--theme-ui-smoke", "-companion", "deepseekChan"]
         app.launch()
         XCTAssertTrue(quick.waitForExistence(timeout: 10))
         XCTAssertEqual(quick.label, "切换到极光白昼", "Theme must survive a process restart")
@@ -42,7 +42,7 @@ final class AvatarSmokeTests: XCTestCase {
     func testLiveModelAndSamplePicker() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--sample-picker-smoke"]
+        app.launchArguments = ["--sample-picker-smoke", "-companion", "deepseekChan"]
         app.launch()
         let select = app.buttons["select-voice-sample"]
         XCTAssertTrue(app.buttons["theme-option-day"].waitForExistence(timeout: 10))

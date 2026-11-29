@@ -19,7 +19,7 @@ enum EBMiniMax {
         var binding = original
         binding.provider = .minimax; binding.kind = .alternative
         binding.voiceID = preset.voice_id; binding.model = configuration.model
-        binding.supportsJapaneseSynthesis = true
+        binding.supportsJapaneseSynthesis = true; binding.language = .japanese
         binding.configurationSignature = SHA256.hash(data: try Data(contentsOf: file)).map { String(format: "%02x", $0) }.joined()
         // Only the user may select a different account-region host; no automatic domain fallback.
         let override = UserDefaults.standard.string(forKey: endpointPreference)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

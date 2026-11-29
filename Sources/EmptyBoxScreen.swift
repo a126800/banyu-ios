@@ -30,9 +30,9 @@ struct EmptyBoxScreen: View {
     init(chat: ChatStore, voice: Voice, focusRole: EBRole? = nil, startInCall: Bool = false) {
         self.chat = chat; self.voice = voice; self.focusRole = focusRole; self.startInCall = startInCall
         // StateObject owns construction. Eager setup during View.init would stop the shared Voice on redraw.
-        _store = StateObject(wrappedValue: Self.makeStore(voice: voice))
+        _store = StateObject(wrappedValue: Self.makeStore(chat: chat, voice: voice))
     }
-    private static func makeStore(voice: Voice) -> EBStore {
+    private static func makeStore(chat: ChatStore, voice: Voice) -> EBStore {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--emptybox-flow-smoke") {
             let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("eb-smoke-" + UUID().uuidString + ".json")
@@ -46,7 +46,7 @@ struct EmptyBoxScreen: View {
             return fixture
         }
         #endif
-        return EBStore(player: EBPlayer(voice))
+        return chat.emptyBoxStore(voice: voice)
     }
     var body: some View {
         NavigationView {
@@ -107,8 +107,8 @@ struct EmptyBoxScreen: View {
         .sheet(isPresented: $call) { EBCallScreen(store: store, voice: voice, settings: chat.settings).modifier(CompanionThemeScope()) }
         .sheet(isPresented: $showTranscript) { transcriptSheet }
         .sheet(item: $editedMessage) { message in NameEntrySheet(title: "编辑台词", label: "中文原文", initial: message.chinese, message: "保存后清除此条译文与音频缓存，并使自动摘要失效。", limit: 4000) { store.editMessage(message.id, text: $0) }.modifier(CompanionThemeScope()) }
-        .sheet(item: $editing) { role in EBCharacterEditor(store: store, role: role).modifier(CompanionThemeScope()) }
-        .sheet(isPresented: $settings) { EBOptionsEditor(store: store, modelSettings: chat.settings).modifier(CompanionThemeScope()) }
+        .sheet(item: $editing) { role in EBCharacterEditor(store: store, role: role, chat: chat).modifier(CompanionThemeScope()) }
+        .sheet(isPresented: $settings) { EBOptionsEditor(store: store, modelSettings: chat.settings, chat: chat, voice: voice).modifier(CompanionThemeScope()) }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: store.loadPresent)
         .onDisappear { store.suspend(); voice.cancelRecording() }
         .onChange(of: phase) { if $0 != .active { store.suspend(); voice.cancelRecording(); EBMusic.shared.pause() } }

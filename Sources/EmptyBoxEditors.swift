@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 struct EBCharacterEditor: View {
     @ObservedObject var store: EBStore
     let role: EBRole
+    var chat: ChatStore? = nil
+    var voiceFirst = false
+    @StateObject private var previewVoice = Voice()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.companionTheme) private var theme
     @State private var value: EBCharacter
@@ -13,15 +16,19 @@ struct EBCharacterEditor: View {
     @State private var editing: EBPersona?
     @State private var importing = false
 
-    init(store: EBStore, role: EBRole) { self.store = store; self.role = role; _value = State(initialValue: store.character(role)) }
+    init(store: EBStore, role: EBRole, chat: ChatStore? = nil, voiceFirst: Bool = false) {
+        self.store = store; self.role = role; self.chat = chat; self.voiceFirst = voiceFirst
+        _value = State(initialValue: store.character(role))
+    }
 
     var body: some View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 16) {
+                    if voiceFirst { voiceSection }
                     EBReveal(delay: 0) { identityCard }
                     EBReveal(delay: 0.05) { personaCard }
-                    EBReveal(delay: 0.10) { voiceSection }
+                    if !voiceFirst { EBReveal(delay: 0.10) { voiceSection } }
                     EBReveal(delay: 0.15) { artSection }
                     EBReveal(delay: 0.20) { memoryCard }
                     if let notice {
@@ -41,12 +48,10 @@ struct EBCharacterEditor: View {
         .navigationViewStyle(.stack)
         .onChange(of: value.voice.provider) { provider in
             store.stopVoice(); key = ""
-            if provider == .minimax {
-                do { value.voice = try EBMiniMax.binding(for: role, preserving: value.voice) }
-                catch { notice = "读取固定音色失败。" }
-            }
+            switchProvider(provider)
         }
-        .onDisappear { store.stopVoice() }
+        .onAppear { if value.voice.provider == .breeze || value.voice.provider == .mimo { value.voice.language = .chinese } }
+        .onDisappear { store.stopVoice(); previewVoice.stopPlayback() }
         .sheet(item: $editing) { preset in
             EBPersonaEditor(value: preset) { updated in
                 if let i = value.presets.firstIndex(where: { $0.id == updated.id }) { value.presets[i] = updated } else { value.presets.append(updated) }
@@ -103,10 +108,10 @@ struct EBCharacterEditor: View {
     }
 
     private var voiceSection: some View {
-        EBGroup(title: "日语配音 · \(value.voice.status)") {
+        EBGroup(title: "语音回复 · \(value.voice.status)") {
             EBToggleRow(title: "开启该角色配音", isOn: Binding(get: { value.voice.enabled }, set: { enabled in value.voice.enabled = enabled; persist() }))
                 .accessibilityIdentifier("eb-voice-enabled")
-            if value.voice.provider != .minimax {
+            if value.voice.provider == .custom {
                 pickerRow("声线类型", selection: $value.voice.kind) {
                     Text("原声未配置").tag(EBVoiceBinding.Kind.unconfigured)
                     Text("我提供的授权原声").tag(EBVoiceBinding.Kind.original)
@@ -114,7 +119,8 @@ struct EBCharacterEditor: View {
                 }
             }
             pickerRow("语音接口", selection: $value.voice.provider) {
-                Text("MiniMax · 接入包固定音色").tag(EBVoiceBinding.Provider.minimax)
+                Text("MiniMax · 固定日语音色").tag(EBVoiceBinding.Provider.minimax)
+                Text("小米 MiMo").tag(EBVoiceBinding.Provider.mimo)
                 Text("自定义合成接口").tag(EBVoiceBinding.Provider.custom)
                 Text("沿用火山引擎").tag(EBVoiceBinding.Provider.volcano)
                 Text("沿用 Breeze").tag(EBVoiceBinding.Provider.breeze)
@@ -141,18 +147,99 @@ struct EBCharacterEditor: View {
                 Text("个人 BYOK 模式，三角色共用你自己的 Key。模型、音色、速度和音频格式仅从接入包 config/voices.json 读取；不会静默替换。试听不调用翻译服务。")
                     .font(.system(size: 12)).foregroundColor(theme.secondary)
             } else {
-                EBTextField(title: "该角色独立 voiceID", text: $value.voice.voiceID)
-                EBToggleRow(title: "此接口与声线支持合成新的日语台词", isOn: $value.voice.supportsJapaneseSynthesis)
+                languagePicker
                 if value.voice.provider == .custom {
+                    EBTextField(title: "该角色独立 voiceID", text: $value.voice.voiceID)
                     EBTextField(title: "完整 HTTPS 合成地址", text: $value.voice.endpoint, keyboard: .URL)
                     EBTextField(title: "模型 ID（接口需要时填写）", text: $value.voice.model)
                     EBSecureField(title: "更新此角色接口密钥（空白保留已有）", text: $key)
                 } else {
-                    Text("沿用原 App 已存储的服务密钥，不修改原有 API 设置。").font(.system(size: 12)).foregroundColor(theme.secondary)
+                    sharedProviderControls
+                }
+                Text(store.previewState.isEmpty ? "保存后可试听当前角色" : store.previewState)
+                    .font(.system(size: 12)).foregroundColor(theme.secondary).accessibilityIdentifier("eb-preview-status")
+                HStack(spacing: 10) {
+                    Button { persist(); if notice == nil { store.preview(role) } } label: { EBActionLabel(title: "保存并试听", symbol: "play.circle", prominent: true) }
+                        .buttonStyle(PressableStyle()).disabled(!value.voice.enabled).accessibilityIdentifier("eb-voice-preview")
+                    Button { store.stopVoice(); previewVoice.stopPlayback() } label: { EBActionLabel(title: "停止", symbol: "stop.circle", prominent: false) }
+                        .buttonStyle(PressableStyle()).accessibilityIdentifier("eb-voice-stop")
                 }
             }
             Text("游戏录音与新台词合成是两类资源。本版本未找到可合成的原声资源；只有你主动选用时才使用非游戏原声音色。")
                 .font(.system(size: 12)).foregroundColor(theme.secondary)
+        }
+    }
+
+    private var keyAccount: String {
+        switch value.voice.provider {
+        case .minimax: return EBMiniMax.keyAccount
+        case .mimo: return "mimo"
+        case .volcano: return "volcano"
+        case .breeze: return "breeze"
+        case .custom: return "emptybox.voice." + role.rawValue
+        }
+    }
+    private var cloudProvider: VoiceProvider? {
+        switch value.voice.provider { case .volcano: return .volcano; case .breeze: return .breeze; default: return nil }
+    }
+    private var languagePicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if value.voice.provider == .breeze || value.voice.provider == .mimo {
+                Text("中文配音 · 直接朗读回复，省去日语翻译等待")
+                    .font(.system(size: 12)).foregroundColor(theme.secondary)
+            } else {
+                pickerRow("配音语言", selection: Binding(get: { value.voice.spokenLanguage }, set: { value.voice.language = $0; store.stopVoice() })) {
+                    ForEach(EBVoiceBinding.Language.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                if value.voice.spokenLanguage == .japanese {
+                    EBToggleRow(title: "已确认此声线支持日语合成", isOn: $value.voice.supportsJapaneseSynthesis)
+                }
+            }
+        }.accessibilityIdentifier("eb-voice-language")
+    }
+    @ViewBuilder private var sharedProviderControls: some View {
+        EBSecureField(title: "\(value.voice.providerTitle) Key（空白沿用设置中的密钥）", text: $key)
+            .accessibilityIdentifier("eb-shared-voice-key")
+        Text(Secrets.read(keyAccount).isEmpty ? "尚未保存该平台 Key" : "已保存该平台 Key · 与其他角色共用")
+            .font(.system(size: 12)).foregroundColor(theme.secondary)
+        if value.voice.provider == .mimo {
+            pickerRow("此角色的音色", selection: $value.voice.voiceID) {
+                Text("MiMo 默认音色").tag("default")
+                ForEach(VoiceSamples.list(Companion(rawValue: role.rawValue))) { item in Text(item.name).tag(item.id) }
+            }
+            Text("使用此角色已导入的 MiMo 克隆样本；可在设置中导入新样本。")
+                .font(.system(size: 12)).foregroundColor(theme.secondary)
+        } else if let provider = cloudProvider, let chat {
+            CloudVoicePanel(chat: chat, player: previewVoice, provider: provider, role: Companion(rawValue: role.rawValue),
+                key: key.isEmpty ? Secrets.read(keyAccount) : key,
+                saveKey: { if !key.isEmpty { do { try Secrets.save(keyAccount, value: key) } catch { notice = "密钥保存失败，请重试。" } } },
+                selection: $value.voice.voiceID).id(provider.rawValue)
+        } else {
+            EBTextField(title: "此角色音色 ID", text: $value.voice.voiceID)
+        }
+    }
+    private func switchProvider(_ provider: EBVoiceBinding.Provider) {
+        notice = nil; previewVoice.stopPlayback()
+        if provider == .minimax {
+            do { value.voice = try EBMiniMax.binding(for: role, preserving: value.voice) }
+            catch { notice = "读取固定音色失败。" }
+            return
+        }
+        value.voice.kind = .alternative
+        value.voice.configurationSignature = nil
+        value.voice.endpoint = ""; value.voice.model = ""
+        value.voice.language = .chinese
+        value.voice.supportsJapaneseSynthesis = false
+        let companion = Companion(rawValue: role.rawValue)
+        switch provider {
+        case .volcano: value.voice.voiceID = value.voice.providerVoiceIDs?[provider.rawValue] ?? chat?.cloudVoiceID(for: companion, provider: .volcano) ?? VolcanoTTS.defaultVoice
+        case .breeze: value.voice.voiceID = value.voice.providerVoiceIDs?[provider.rawValue] ?? chat?.cloudVoiceID(for: companion, provider: .breeze) ?? ""
+        case .mimo:
+            value.voice.voiceID = value.voice.providerVoiceIDs?[provider.rawValue] ?? chat?.selectedVoice(for: companion)?.id ?? "default"
+        case .custom:
+            value.voice.kind = .unconfigured; value.voice.voiceID = value.voice.providerVoiceIDs?[provider.rawValue] ?? ""
+            value.voice.endpoint = ""; value.voice.model = ""
+        case .minimax: break
         }
     }
 
@@ -193,6 +280,8 @@ struct EBCharacterEditor: View {
             Text(title).font(.system(size: 14, weight: .medium, design: .rounded)).foregroundColor(theme.text)
             Spacer()
             Picker(title, selection: selection) { content() }.pickerStyle(.menu).tint(theme.accent).labelsHidden()
+                .accessibilityIdentifier(title == "语音接口" ? "eb-voice-provider" : title)
+                .accessibilityValue(String(describing: selection.wrappedValue))
         }
         .padding(.horizontal, 12).frame(minHeight: 46)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.surface.opacity(theme == .night ? 0.4 : 0.7)))
@@ -208,12 +297,11 @@ struct EBCharacterEditor: View {
                 value.voice = try EBMiniMax.binding(for: role, preserving: value.voice)
             } catch { notice = "请填写有效的 HTTPS 合成地址。"; return }
         }
-        if value.voice.provider != .minimax && value.voice.kind != .unconfigured {
-            let conflict = store.archive.characters.contains { $0.id != role && $0.voice.ready && $0.voice.provider == value.voice.provider && $0.voice.voiceID == value.voice.voiceID && ($0.voice.provider != .custom || $0.voice.endpoint == value.voice.endpoint) }
-            guard !conflict else { notice = "请为三个角色分别配置独立 voiceID。"; return }
-        }
         do {
-            if !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { try Secrets.save(value.voice.provider == .minimax ? EBMiniMax.keyAccount : "emptybox.voice." + role.rawValue, value: key); key = "" }
+            if !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { try Secrets.save(keyAccount, value: key); key = "" }
+            var remembered = value.voice.providerVoiceIDs ?? [:]
+            remembered[value.voice.provider.rawValue] = value.voice.voiceID
+            value.voice.providerVoiceIDs = remembered
             store.updateCharacter(value)
         } catch { notice = "密钥保存失败，配置尚未应用。" }
     }
@@ -260,6 +348,9 @@ struct EBPersonaEditor: View {
 struct EBOptionsEditor: View {
     @ObservedObject var store: EBStore
     var modelSettings: Settings
+    var chat: ChatStore? = nil
+    var voice: Voice? = nil
+    @State private var allSettings = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.companionTheme) private var theme
 
@@ -267,6 +358,10 @@ struct EBOptionsEditor: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 16) {
+                    if chat != nil && voice != nil {
+                        Button { allSettings = true } label: { EBRow(symbol: "person.crop.rectangle.stack", title: "全部角色卡与语音设置") }
+                            .accessibilityIdentifier("eb-open-all-settings")
+                    }
                     EBReveal(delay: 0) { EBGroup(title: "Load 闯入", highlighted: true) {
                         EBToggleRow(title: "允许 Load 闯入", isOn: option(\.allowIntrusions)).accessibilityIdentifier("eb-allow-intrusion")
                         HStack {
@@ -312,6 +407,7 @@ struct EBOptionsEditor: View {
             }
         }
         .navigationViewStyle(.stack)
+        .sheet(isPresented: $allSettings) { if let chat, let voice { SettingsScreen(chat: chat, voice: voice).modifier(CompanionThemeScope()) } }
     }
 
     private func option<T>(_ path: WritableKeyPath<EBOptions, T>) -> Binding<T> {

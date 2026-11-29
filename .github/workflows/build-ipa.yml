@@ -141,7 +141,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/pocket-simulator" \
             -resultBundlePath "$RUNNER_TEMP/RoleSwitchCheck.xcresult" \
             -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
-            -only-testing:EmptyBoxTests/CompanionSelectionTests -only-testing:PocketCompanionUITests/RoleSwitchTests -only-testing:PocketCompanionUITests/RoomLayoutTests
+            -only-testing:EmptyBoxTests/CompanionSelectionTests -only-testing:EmptyBoxTests/VoiceProviderSettingsTests -only-testing:PocketCompanionUITests/RoleSwitchTests -only-testing:PocketCompanionUITests/RoomLayoutTests -only-testing:PocketCompanionUITests/UnifiedSettingsTests
 
       - name: Export room layout screenshots
         if: always()

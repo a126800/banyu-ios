@@ -212,4 +212,36 @@ final class EmptyBoxTests: XCTestCase {
             XCTAssertFalse(player.isPlaying); XCTAssertEqual(player.starts,0); XCTAssertEqual(store.mouth,0); store.suspend()
         }
     }
+    func testChineseProvidersSpeakOriginalReplyWithoutTranslation() async throws {
+        for provider in [EBVoiceBinding.Provider.volcano, .breeze, .mimo] {
+            let (store, model, synth, player) = try fixture()
+            var character = store.character(.zuojian)
+            character.voice.provider = provider; character.voice.kind = .alternative
+            character.voice.enabled = true; character.voice.language = .chinese
+            character.voice.supportsJapaneseSynthesis = false; character.voice.voiceID = "test-voice"
+            store.updateCharacter(character)
+            store.setDraft("你好"); store.send(settings: Settings())
+            try await waitFor { player.isPlaying }
+            XCTAssertEqual(model.translations, 0)
+            XCTAssertEqual(synth.texts, [model.replyText])
+            XCTAssertNil(store.session.messages.last?.japanese)
+            store.suspend()
+        }
+    }
+    func testChangingSpeechLanguageInvalidatesCachedTranslationAndAudio() async throws {
+        let (store, model, synth, player) = try fixture(voice: true)
+        store.setDraft("你好"); store.send(settings: Settings())
+        try await waitFor { player.isPlaying }
+        let id = try XCTUnwrap(store.session.messages.last?.id)
+        player.isPlaying = false; try await waitFor { !store.audioBusy }
+        var character = store.character(.zuojian)
+        character.voice.provider = .volcano; character.voice.language = .chinese
+        store.updateCharacter(character); store.replay(id, settings: Settings())
+        try await waitFor { player.isPlaying }
+        XCTAssertEqual(synth.texts.last, model.replyText)
+        XCTAssertNil(store.session.messages.last?.japanese)
+        XCTAssertEqual(model.translations, 1)
+        store.suspend()
+    }
+
 }

@@ -40,17 +40,37 @@ struct EBPersona: Codable, Identifiable, Equatable {
 
 struct EBVoiceBinding: Codable, Equatable {
     enum Kind: String, Codable, CaseIterable { case unconfigured, original, alternative }
-    enum Provider: String, Codable, CaseIterable { case volcano, breeze, custom, minimax }
+    enum Provider: String, Codable, CaseIterable { case volcano, breeze, custom, minimax, mimo }
     var enabled = false
     var kind = Kind.unconfigured
     var provider = Provider.custom
     var voiceID = ""
     var endpoint = ""
     var model = ""
+    enum Language: String, Codable, CaseIterable {
+        case chinese = "zh", japanese = "ja"
+        var title: String { self == .chinese ? "中文" : "日语" }
+    }
+    // Optional fields preserve older archives and the existing Japanese dub setup.
+    var language: Language?
+    var providerVoiceIDs: [String: String]?
+    var spokenLanguage: Language { provider == .minimax ? .japanese : (language ?? .japanese) }
     var configurationSignature: String?
     var supportsJapaneseSynthesis = false
-    var status: String { if provider == .minimax { return "MiniMax 固定日语音色 · 非游戏原声" }; return kind == .unconfigured ? "原声未配置" : (kind == .original ? "已配置授权原声" : "非游戏原声 · 日语音色") }
-    var ready: Bool { kind != .unconfigured && supportsJapaneseSynthesis && !voiceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var providerTitle: String {
+        switch provider {
+        case .minimax: return "MiniMax"
+        case .mimo: return "小米 MiMo"
+        case .volcano: return "火山引擎"
+        case .breeze: return "Breeze Blue"
+        case .custom: return "自定义接口"
+        }
+    }
+    var status: String { kind == .unconfigured ? "未配置音色" : providerTitle + " · " + spokenLanguage.title + " · " + (kind == .original ? "授权原声" : "非游戏原声") }
+    var ready: Bool {
+        kind != .unconfigured && (spokenLanguage == .chinese || supportsJapaneseSynthesis) &&
+        (provider == .breeze || !voiceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
 }
 
 struct EBArt: Codable, Equatable {

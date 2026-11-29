@@ -41,15 +41,34 @@ struct EBModelService: EBModelServing {
 }
 
 struct EBVoiceService: EBVoiceSynthesizing {
+    var cloudSynthesis: ((String, CloudTarget, String) async throws -> Data)? = nil
+    var mimoSynthesis: ((String, Companion, URL?) async throws -> Data)? = nil
     func synthesize(_ japanese: String, binding: EBVoiceBinding, speaker: EBRole, emotion: String) async throws -> EBSpeech {
-        guard binding.ready else { throw AppError.message("原声未配置；请选择支持日语新台词合成的声线。") }
+        guard binding.ready else { throw AppError.message("原声未配置；请选择音色并确认配音语言。") }
         if binding.provider == .minimax {
             let data = try await EBMiniMax.service(binding: binding).audio(character: speaker.miniMaxPreset, text: japanese, inputLanguage: .ja)
             return EBSpeech(audio: data)
         }
+        if binding.provider == .mimo {
+            let companion = Companion(rawValue: speaker.rawValue)
+            let sample: URL?
+            if binding.voiceID == "default" { sample = nil }
+            else {
+                guard let item = VoiceSamples.list(companion).first(where: { $0.id == binding.voiceID }) else { throw AppError.message("该角色的 MiMo 音色样本已移除，请重新选择。") }
+                sample = VoiceSamples.file(item, for: companion)
+            }
+            let audio: Data
+            if let mimoSynthesis { audio = try await mimoSynthesis(japanese, companion, sample) }
+            else { audio = try await Services.speech(japanese, role: companion, sample: sample) }
+            try Task.checkCancellation()
+            return EBSpeech(audio: try CloudTTS.playable(audio))
+        }
         if binding.provider != .custom {
             let provider: VoiceProvider = binding.provider == .volcano ? .volcano : .breeze
-            let data = try await CloudTTS.synthesize(japanese, target: CloudTarget(provider: provider, voiceID: binding.voiceID, clone: CloudVoiceStore.isClone(binding.voiceID, provider: provider)), emotion: emotion)
+            let target = CloudTarget(provider: provider, voiceID: binding.voiceID, clone: CloudVoiceStore.isClone(binding.voiceID, provider: provider))
+            let data: Data
+            if let cloudSynthesis { data = try await cloudSynthesis(japanese, target, emotion) }
+            else { data = try await CloudTTS.synthesize(japanese, target: target, emotion: emotion) }
             try Task.checkCancellation()
             return EBSpeech(audio: data)
         }
@@ -61,10 +80,10 @@ struct EBVoiceService: EBVoiceSynthesizing {
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("audio/wav, audio/mpeg, application/json", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["model":binding.model,"voice":binding.voiceID,"input":japanese,"language":"ja","response_format":"wav"])
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["model":binding.model,"voice":binding.voiceID,"input":japanese,"language":binding.spokenLanguage.rawValue,"response_format":"wav"])
         let (data,response) = try await Services.session.data(for: request)
         try Task.checkCancellation()
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), !data.isEmpty else { throw AppError.message("日语语音服务失败，中文已保留。") }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), !data.isEmpty else { throw AppError.message("语音服务失败，文字已保留。") }
         guard data.count <= 32 * 1024 * 1024 else { throw AppError.message("语音文件超过 32 MB。") }
         if http.value(forHTTPHeaderField: "Content-Type")?.contains("json") == true {
             struct Response: Decodable { var audio_base64: String; var mouth: [EBMouthCue]? }

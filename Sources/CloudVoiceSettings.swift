@@ -11,6 +11,7 @@ struct CloudVoicePanel: View {
     let role: Companion
     let key: String
     let saveKey: () -> Void
+    var selection: Binding<String>? = nil
 
     @State private var clones: [CloudVoice] = []
     @State private var catalog: [PresetVoice] = []
@@ -36,7 +37,7 @@ struct CloudVoicePanel: View {
         }
     }
 
-    private var selected: String { chat.cloudVoiceID(for: role, provider: provider) }
+    private var selected: String { selection?.wrappedValue ?? chat.cloudVoiceID(for: role, provider: provider) }
     private var trimmedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var presets: [PresetVoice] { provider == .volcano ? VolcanoTTS.presets : catalog }
 
@@ -119,6 +120,7 @@ struct CloudVoicePanel: View {
             case .clone:
                 CloudCloneSheet(chat: chat, provider: provider, role: role, key: trimmedKey) { voice in
                     reload()
+                    choose(voice.id, name: voice.name)
                     status = .ok("已保存并选中「\(voice.name)」。")
                 }
                 .modifier(CompanionThemeScope())
@@ -250,7 +252,8 @@ struct CloudVoicePanel: View {
     private func reload() { clones = CloudVoiceStore.list(provider) }
 
     private func choose(_ id: String, name: String) {
-        chat.selectCloudVoice(id, name: name, provider: provider, for: role)
+        if let selection { selection.wrappedValue = id; CloudVoiceStore.rememberName(name, for: id, provider: provider) }
+        else { chat.selectCloudVoice(id, name: name, provider: provider, for: role) }
         Haptics.tap()
         status = .ok("已选用「\(name)」。")
     }
@@ -362,7 +365,7 @@ struct CloudVoicePanel: View {
                 CloudVoiceStore.upsert(voice)
                 reload()
                 if result.ready {
-                    chat.selectCloudVoice(id, name: voice.name, provider: .volcano, for: role)
+                    choose(id, name: voice.name)
                     status = .ok("已添加并选中「\(voice.name)」，可在 ⋯ 里重命名。")
                 } else {
                     status = result.failed ? .failed("这个音色训练失败了，请在控制台重新复刻。") : .ok("已添加，音色还在训练中，稍后点 ⋯ →「刷新训练状态」。")
@@ -414,7 +417,7 @@ struct CloudVoicePanel: View {
                 }
             }
             CloudVoiceStore.remove(voice)
-            if wasSelected { chat.selectCloudVoice("", provider: provider, for: role) }
+            if wasSelected { if let selection { selection.wrappedValue = "" } else { chat.selectCloudVoice("", provider: provider, for: role) } }
             reload()
             status = .ok("已删除「\(voice.name)」。")
         }

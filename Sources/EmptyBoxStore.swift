@@ -302,7 +302,7 @@ final class EBStore: ObservableObject {
         guard !queue.contains(id), processingMessageID != id else { return }
         // A retry always uses an explicit per-message snapshot; a changed binding invalidates cached audio.
         changeMessage(id) { value in
-            if value.voiceBinding != binding { value.audioFile = nil; value.timeline = nil; value.speechSegments = nil }
+            if value.voiceBinding != binding { value.audioFile = nil; value.timeline = nil; value.speechSegments = nil; value.japanese = nil }
             value.voiceBinding = binding; value.voiceStatus = .queued; value.voiceError = nil
         }
         queue.append(id); drain(settings: settings)
@@ -331,7 +331,7 @@ final class EBStore: ObservableObject {
                         let audio:Data
                         if let cached=segment.audioFile,let data=await self.cachedAudio(cached){audio=data}
                         else {
-                            if segment.japanese==nil {
+                            if binding.spokenLanguage == .japanese && segment.japanese==nil {
                                 let spoken=try EBMiniMax.dialogue(segment.chinese,names:[self.character(role).displayName])
                                 if !EBMiniMax.shouldTranslate(spoken){segment.japanese=spoken}
                                 else {
@@ -346,7 +346,7 @@ final class EBStore: ObservableObject {
                             }
                             self.changeMessage(id){$0.voiceStatus = .synthesizing}
                             let start=Date()
-                            let speech=try await self.synth.synthesize(segment.japanese!,binding:binding,speaker:role,emotion:message.emotion)
+                            let speech=try await self.synth.synthesize(binding.spokenLanguage == .chinese ? try EBMiniMax.dialogue(segment.chinese,names:[self.character(role).displayName]) : segment.japanese!,binding:binding,speaker:role,emotion:message.emotion)
                             try Task.checkCancellation();guard self.generation==token,self.voiceGeneration==audioToken else{return}
                             self.recordMetric("语音合成",start:start,success:true)
                             audio=speech.audio;segment.timeline=speech.timeline
@@ -392,10 +392,10 @@ final class EBStore: ObservableObject {
             guard let self else { return }
             defer { if self.voiceGeneration == token { self.previewTask = nil; self.previewRole = nil; self.mouth = 0; EBMusic.shared.resumeAfterVoice() } }
             do {
-                let speech = try await self.synth.synthesize(EBMiniMax.previewText, binding: binding, speaker: role, emotion: "normal")
+                let speech = try await self.synth.synthesize(binding.spokenLanguage == .chinese ? "你好，我是" + self.character(role).displayName + "。很高兴见到你。" : EBMiniMax.previewText, binding: binding, speaker: role, emotion: "normal")
                 try Task.checkCancellation()
                 guard self.voiceGeneration == token, self.character(role).voice.enabled else { return }
-                EBMusic.shared.pauseForVoice(); try self.player.play(speech.audio); self.previewRole = role; self.previewState = "正在播放日语试听"
+                EBMusic.shared.pauseForVoice(); try self.player.play(speech.audio); self.previewRole = role; self.previewState = "正在播放" + binding.spokenLanguage.title + "试听"
                 while self.player.isPlaying {
                     try Task.checkCancellation(); self.mouth = self.player.isPaused ? 0 : self.player.opening
                     try await Task.sleep(nanoseconds: 33_333_333)

@@ -75,11 +75,17 @@ struct SettingsScreen: View {
             ScrollView {
                 VStack(spacing: 16) {
                     overviewCard
-                    personaCard
+                    characterCards
+                    if selectedRole.embeddedRole == nil { personaCard }
                     appearanceCard
                     modelCard
-                    voiceCard
-                    if voiceProvider == .mimo { sampleCard } else { cloudSampleCard }
+                    if let role = selectedRole.embeddedRole {
+                        EBSettingsVoiceEntry(store: chat.emptyBoxStore(voice: voice), chat: chat, role: role)
+                        sampleCard
+                    } else {
+                        voiceCard
+                        if voiceProvider == .mimo { sampleCard } else { cloudSampleCard }
+                    }
                     avatarCard
                     companionCard
                     bridgeCard
@@ -229,6 +235,20 @@ struct SettingsScreen: View {
         .foregroundColor(theme.text)
         .padding(.horizontal, 9).padding(.vertical, 6)
         .background(Capsule().fill(color.opacity(0.13)))
+    }
+
+    private var characterCards: some View {
+        SettingsCard(title: "角色卡管理", symbol: "person.crop.rectangle.stack", caption: "人设、称呼、配音和立绘统一管理；各角色独立保存") {
+            ForEach(chat.roles) { role in
+                if let embedded = role.embeddedRole {
+                    EBSettingsCharacterLink(store: chat.emptyBoxStore(voice: voice), chat: chat, role: embedded)
+                } else {
+                    NavigationLink(destination: PersonaLibraryView(chat: chat, role: role)) {
+                        EBRow(symbol: "person.crop.rectangle", title: chat.name(role) + " · 人设与角色卡")
+                    }.accessibilityIdentifier("settings-character-" + role.id)
+                }
+            }
+        }
     }
 
     // MARK: - Persona

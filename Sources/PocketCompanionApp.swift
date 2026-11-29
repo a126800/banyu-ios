@@ -85,6 +85,13 @@ private struct CompanionContent: View {
 
 @MainActor
 final class ChatStore: ObservableObject {
+    private var embeddedStore: EBStore?
+    func emptyBoxStore(voice: Voice) -> EBStore {
+        if let embeddedStore { return embeddedStore }
+        let store = EBStore(player: EBPlayer(voice))
+        embeddedStore = store
+        return store
+    }
     @Published private(set) var companion: Companion
     @Published private(set) var conversations: [String: Conversation]
     @Published private(set) var personas: [String: Persona]
