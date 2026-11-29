@@ -6,7 +6,7 @@ struct RoleScreen: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var chat: ChatStore
     @ObservedObject var voice: Voice
-    @State private var selected: Companion = .deepseekChan
+    private var selected: Companion { chat.companion }
 
     var body: some View {
         NavigationView {
@@ -16,12 +16,27 @@ struct RoleScreen: View {
                         Text("ROLE PROFILE").font(.system(size: 11, weight: .semibold, design: .monospaced)).tracking(2)
                             .foregroundColor(theme.accent)
                         Spacer()
-                        Picker("角色", selection: $selected) {
-                            ForEach(chat.roles) { Text(chat.name($0)).tag($0) }
-                        }.pickerStyle(.menu).padding(.horizontal, 6).glass(16)
+                        Menu {
+                            ForEach(chat.roles) { role in
+                                Button { chat.choose(role, voice: voice) } label: {
+                                    Label(chat.name(role), systemImage: role == selected ? "checkmark" : role.symbol)
+                                }
+                                .accessibilityIdentifier("select-companion-" + role.id)
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(chat.name(selected))
+                                Image(systemName: "chevron.up.chevron.down")
+                            }.padding(.horizontal, 10).padding(.vertical, 8)
+                        }
+                        .accessibilityLabel("选择角色")
+                        .accessibilityValue(selected.id)
+                        .accessibilityIdentifier("role-selector")
+                        .glass(16)
                     }
                     AvatarStage(companion: chat.appearance(for: selected), modelID: chat.avatarModelID(for: selected), bottomInset: 40)
                         .id(selected).frame(height: 330)
+                        .accessibilityIdentifier("role-preview-" + selected.id)
                         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                         .flowingBorder(26, lineWidth: 1)
                         .shadow(color: theme.glow.opacity(0.25), radius: 18)
@@ -65,12 +80,11 @@ struct RoleScreen: View {
                         .background(theme.accentGradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .shimmer()
                         .shadow(color: theme.glow.opacity(0.45), radius: 14, x: 0, y: 4)
-                }.buttonStyle(PressableStyle()).padding(16)
+                }.buttonStyle(PressableStyle()).accessibilityIdentifier("confirm-companion").padding(16)
                     .frame(maxWidth: .infinity).background(.ultraThinMaterial)
             }
             .navigationTitle("角色详情").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
-            .onAppear { selected = chat.companion }
         }.navigationViewStyle(.stack).preferredColorScheme(theme.colorScheme)
     }
 
@@ -134,7 +148,7 @@ struct CallScreen: View {
             .onChange(of: voice.playing) { playing in if !playing { resumeListening() } }
             .onChange(of: chat.pending) { pending in if !pending { resumeListening() } }
             .onChange(of: replaying) { busy in if !busy { resumeListening() } }
-            .sheet(isPresented: $showSettings, onDismiss: settingsClosed) { SettingsScreen(chat: chat).modifier(CompanionThemeScope()) }
+            .sheet(isPresented: $showSettings, onDismiss: settingsClosed) { SettingsScreen(chat: chat, voice: voice).modifier(CompanionThemeScope()) }
             .onChange(of: showSettings) { visible in if visible { voice.cancelRecording(); voice.stopPlayback(); chat.cancel() } }
             .onDisappear { active = false; replayTask?.cancel(); voice.cancelRecording(); voice.stopPlayback(); chat.cancel() }
     }

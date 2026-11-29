@@ -72,7 +72,7 @@ private struct CompanionContent: View {
             return AnyView(EmptyBoxScreen(chat: chat, voice: voice))
         }
         if ProcessInfo.processInfo.arguments.contains("--sample-picker-smoke") {
-            return AnyView(SettingsScreen(chat: chat))
+            return AnyView(SettingsScreen(chat: chat, voice: voice))
         }
         #endif
         return AnyView(ChatScreen(chat: chat, voice: voice))
@@ -429,6 +429,7 @@ final class ChatStore: ObservableObject {
         voice.stopPlayback()
         voice.cancelRecording()
         companion = role
+        LaunchGuard.mark("切换角色：" + role.id)
         UserDefaults.standard.set(role.id, forKey: "companion")
     }
 

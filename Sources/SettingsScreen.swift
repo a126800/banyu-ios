@@ -8,6 +8,7 @@ struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var chat: ChatStore
+    let voice: Voice
     @State private var deepSeekKey = Secrets.read("deepSeek")
     @State private var relayKey = Secrets.read("relay")
     @State private var mimoKey = Secrets.read("mimo")
@@ -106,6 +107,7 @@ struct SettingsScreen: View {
             }
             .onAppear { selectedRole = chat.companion; voiceItems = VoiceSamples.list(selectedRole); avatarInfo = ModelLibrary.info(for: selectedRole) }
             .onChange(of: selectedRole) { role in
+                chat.choose(role, voice: voice)
                 previewTask?.cancel()
                 sampleVoice.stopPlayback()
                 voiceItems = VoiceSamples.list(role)
@@ -189,8 +191,11 @@ struct SettingsScreen: View {
                 Spacer(minLength: 0)
                 if chat.roles.count > 1 {
                     Menu {
-                        Picker("角色", selection: $selectedRole) {
-                            ForEach(chat.roles) { Text(chat.name($0)).tag($0) }
+                        ForEach(chat.roles) { role in
+                            Button { selectedRole = role } label: {
+                                Label(chat.name(role), systemImage: role == selectedRole ? "checkmark" : role.symbol)
+                            }
+                            .accessibilityIdentifier("settings-select-companion-" + role.id)
                         }
                     } label: {
                         HStack(spacing: 4) {
@@ -199,6 +204,8 @@ struct SettingsScreen: View {
                         }
                         .padding(.horizontal, 10).padding(.vertical, 7).glass(14)
                     }
+                    .accessibilityIdentifier("settings-role-selector")
+                    .accessibilityValue(selectedRole.id)
                     .disabled(converting || previewing)
                 }
             }

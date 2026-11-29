@@ -119,7 +119,7 @@ struct ChatScreen: View {
                 switch panel {
                 case .roles: RoleScreen(chat: chat, voice: voice)
                 case .call: CallScreen(chat: chat, voice: voice)
-                case .settings: SettingsScreen(chat: chat)
+                case .settings: SettingsScreen(chat: chat, voice: voice)
                 case .photoPicker, .albumPicker:
                     ChatPhotoPicker(limit: panel == .photoPicker ? max(1, 6 - attachments.count) : 6) { items in
                         let role = chat.companion
@@ -365,7 +365,7 @@ struct ChatScreen: View {
                 .padding(.leading, 4).padding(.trailing, 16).padding(.vertical, 4)
                 .frame(minHeight: 44)
                 .glass(26)
-            }.buttonStyle(PressableStyle()).accessibilityLabel("切换角色").accessibilityIdentifier("choose-role")
+            }.buttonStyle(PressableStyle()).accessibilityLabel("切换角色").accessibilityValue(chat.companion.id).accessibilityIdentifier("choose-role")
             Spacer(minLength: 4)
             if chat.companion.embeddedRole != nil {
                 roundButton("person.2.fill", label: "陪伴", id: "open-emptybox") {

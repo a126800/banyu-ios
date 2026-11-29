@@ -120,6 +120,7 @@ private enum EBImageLoader {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in EBImageLoader.cache.removeAllObjects() }
         .accessibilityLabel(character.displayName + (open ? "，说话差分" : "，闭口立绘"))
+        .accessibilityIdentifier("eb-portrait-" + character.id.rawValue)
     }
 }
 #if DEBUG

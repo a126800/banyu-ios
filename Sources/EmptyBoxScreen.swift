@@ -144,7 +144,7 @@ struct EmptyBoxScreen: View {
             Button { store.suspend(); dismiss() } label: {
                 Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text)
                     .frame(width: 38, height: 38).glass(19)
-            }.buttonStyle(PressableStyle()).accessibilityLabel("返回")
+            }.buttonStyle(PressableStyle()).accessibilityLabel("返回").accessibilityIdentifier("eb-return-room")
             Spacer(minLength: 4)
             VStack(spacing: 2) {
                 EBHoloTitle(text: focusRole != nil ? store.character(store.selected).displayName : "伴屿 · 空盒子", size: 17)

@@ -39,7 +39,7 @@ targets:
       INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "用于从相册添加聊天图片和表情包。"
       INFOPLIST_KEY_NSMotionUsageDescription: "用于根据手机倾斜做视差与角色视线跟随。"
       MARKETING_VERSION: "0.13.0"
-      CURRENT_PROJECT_VERSION: "31"
+      CURRENT_PROJECT_VERSION: "32"
   EmptyBoxTests:
     type: bundle.unit-test
     platform: iOS
