@@ -16,6 +16,7 @@ struct EmptyBoxScreen: View {
     var focusRole: EBRole? = nil
     /// Jumps straight into the three-character voice call once the store is ready.
     var startInCall: Bool = false
+    var returnToRoom: (() -> Void)? = nil
     @State private var companionHub = false
     @State private var call = false
     @State private var showTranscript = false
@@ -27,8 +28,8 @@ struct EmptyBoxScreen: View {
     @State private var settings = false
     @State private var editing: EBRole?
     @FocusState private var typing: Bool
-    init(chat: ChatStore, voice: Voice, focusRole: EBRole? = nil, startInCall: Bool = false) {
-        self.chat = chat; self.voice = voice; self.focusRole = focusRole; self.startInCall = startInCall
+    init(chat: ChatStore, voice: Voice, focusRole: EBRole? = nil, startInCall: Bool = false, returnToRoom: (() -> Void)? = nil) {
+        self.chat = chat; self.voice = voice; self.focusRole = focusRole; self.startInCall = startInCall; self.returnToRoom = returnToRoom
         // StateObject owns construction. Eager setup during View.init would stop the shared Voice on redraw.
         _store = StateObject(wrappedValue: Self.makeStore(chat: chat, voice: voice))
     }
@@ -141,7 +142,7 @@ struct EmptyBoxScreen: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button { store.suspend(); dismiss() } label: {
+            Button { store.suspend(); if let returnToRoom { returnToRoom() } else { dismiss() } } label: {
                 Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundColor(theme.text)
                     .frame(width: 38, height: 38).glass(19)
             }.buttonStyle(PressableStyle()).accessibilityLabel("返回").accessibilityIdentifier("eb-return-room")

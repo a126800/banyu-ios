@@ -29,7 +29,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/settings-simulator" \
             -resultBundlePath "$RUNNER_TEMP/SettingsCheck.xcresult" \
             -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
-            -only-testing:EmptyBoxTests -only-testing:PocketCompanionUITests/UnifiedSettingsTests \
+            -only-testing:EmptyBoxTests -only-testing:PocketCompanionUITests/UnifiedSettingsTests -only-testing:PocketCompanionUITests/PresentationCrashTests \
             -only-testing:PocketCompanionUITests/RoleSwitchTests -only-testing:PocketCompanionUITests/RoomLayoutTests \
             -only-testing:PocketCompanionUITests/AvatarSmokeTests -only-testing:PocketCompanionUITests/EmptyBoxSmokeTests
       - name: Export screenshots

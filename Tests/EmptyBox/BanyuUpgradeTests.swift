@@ -28,8 +28,13 @@ import Combine
         let(store,file)=try make();let old=try Data(contentsOf:file)
         for i in 0..<100{store.setDraft("中文输入\(i)")}
         XCTAssertEqual(try Data(contentsOf:file),old,"Typing must not synchronously write a full archive")
-        try await Task.sleep(nanoseconds:650_000_000)
-        var saved=try JSONDecoder().decode(EBArchive.self,from:Data(contentsOf:file));XCTAssertEqual(saved.sessions.first?.draft,"中文输入99")
+        var saved=try JSONDecoder().decode(EBArchive.self,from:Data(contentsOf:file))
+        for _ in 0..<60 {
+            if saved.sessions.first?.draft == "中文输入99" { break }
+            try await Task.sleep(nanoseconds:50_000_000)
+            saved=try JSONDecoder().decode(EBArchive.self,from:Data(contentsOf:file))
+        }
+        XCTAssertEqual(saved.sessions.first?.draft,"中文输入99")
         store.setDraft("最后草稿");try await store.flush()
         saved=try JSONDecoder().decode(EBArchive.self,from:Data(contentsOf:file));XCTAssertEqual(saved.sessions.first?.draft,"最后草稿")
     }

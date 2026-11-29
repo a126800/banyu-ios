@@ -131,7 +131,7 @@ jobs:
           "$RUNNER_TEMP/integration-smoke"
 
       - name: Verify companion selection and persistence
-        timeout-minutes: 15
+        timeout-minutes: 22
         shell: bash
         run: |
           set -euo pipefail
@@ -141,7 +141,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/pocket-simulator" \
             -resultBundlePath "$RUNNER_TEMP/RoleSwitchCheck.xcresult" \
             -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
-            -only-testing:EmptyBoxTests/CompanionSelectionTests -only-testing:EmptyBoxTests/VoiceProviderSettingsTests -only-testing:PocketCompanionUITests/RoleSwitchTests -only-testing:PocketCompanionUITests/RoomLayoutTests -only-testing:PocketCompanionUITests/UnifiedSettingsTests
+            -only-testing:EmptyBoxTests/CompanionSelectionTests -only-testing:EmptyBoxTests/VoiceProviderSettingsTests -only-testing:PocketCompanionUITests/RoleSwitchTests -only-testing:PocketCompanionUITests/RoomLayoutTests -only-testing:PocketCompanionUITests/UnifiedSettingsTests -only-testing:PocketCompanionUITests/PresentationCrashTests
 
       - name: Export room layout screenshots
         if: always()

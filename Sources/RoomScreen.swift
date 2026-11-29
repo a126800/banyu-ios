@@ -16,6 +16,8 @@ struct ChatScreen: View {
     @State private var draft = ""
     @State private var sheet: Panel?
     @State private var emptyBox = false
+    @State private var emptyBoxRole: EBRole?
+    @State private var pendingChatRole: EBRole?
     @State private var chatting = false
     @State private var showMemories = false
     @State private var reaction: AvatarReaction?
@@ -128,11 +130,17 @@ struct ChatScreen: View {
 
     // Bound generic metadata work at the presentation seam on iOS 16.
     private var roomPresentations: AnyView {
-        AnyView(roomLayout
-        .fullScreenCover(isPresented: $emptyBox) {
-            EmptyBoxScreen(chat: chat, voice: voice, focusRole: chat.companion.embeddedRole).modifier(CompanionThemeScope())
+        // Keep one stable presentation host. Embedded chat is ordinary screen navigation,
+        // never a second modal competing with the role/settings sheet on iOS 16.
+        AnyView(ZStack {
+            if emptyBox, let role = emptyBoxRole {
+                EmptyBoxScreen(chat: chat, voice: voice, focusRole: role, returnToRoom: closeEmbeddedChat)
+                    .modifier(CompanionThemeScope())
+            } else {
+                roomLayout
+            }
         }
-        .sheet(item: $sheet) { panel in
+        .sheet(item: $sheet, onDismiss: roomPanelDismissed) { panel in
             Group {
                 switch panel {
                 case .roles: RoleScreen(chat: chat, voice: voice)
@@ -185,7 +193,15 @@ struct ChatScreen: View {
             showLatestBubble()
             // Switching to one of the merged Empty Box characters while the inline chat is open would
             // show their (unused) empty ChatStore thread; send them to their own chat screen instead.
-            if role.embeddedRole != nil, chatting { chatting = false; emptyBox = true }
+            if let embedded = role.embeddedRole, chatting || pendingChatRole != nil {
+                chatting = false
+                // Selection changes while a sheet/menu is still on screen. Wait for its
+                // real dismissal callback rather than racing UIKit with a timer/onChange.
+                if sheet != nil { pendingChatRole = embedded }
+                else { openEmbeddedChat(embedded) }
+            } else if role.embeddedRole == nil {
+                pendingChatRole = nil
+            }
         }
         .sheet(item: $imagePreview) { photo in
             NavigationView {
@@ -403,7 +419,7 @@ struct ChatScreen: View {
             Spacer(minLength: 4)
             if chat.companion.embeddedRole != nil {
                 roundButton("person.2.fill", label: "陪伴", id: "open-emptybox") {
-                    voiceMode = false; chat.cancel(); voice.stopPlayback(); voice.cancelRecording(); emptyBox = true
+                    if let role = chat.companion.embeddedRole { openEmbeddedChat(role) }
                 }.glass(22)
             }
             roundButton("gearshape", label: "设置", id: "open-settings") { sheet = .settings }
@@ -828,7 +844,7 @@ struct ChatScreen: View {
     }
 
     private func changeChat(_ open: Bool) {
-        if open, chat.companion.embeddedRole != nil { emptyBox = true; return }
+        if open, let role = chat.companion.embeddedRole { openEmbeddedChat(role); return }
         if !open { typing = false; voice.cancelRecording() }
         withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86)) { chatting = open }
     }
@@ -837,8 +853,33 @@ struct ChatScreen: View {
     /// the three merged Empty Box characters open their own (now-unified-looking) chat screen,
     /// since their conversation, memory, and voice all live in EBStore, not ChatStore.
     private func primaryChatAction() {
-        if chat.companion.embeddedRole != nil { voiceMode = false; chat.cancel(); voice.stopPlayback(); voice.cancelRecording(); emptyBox = true }
+        if let role = chat.companion.embeddedRole { openEmbeddedChat(role) }
         else { changeChat(true) }
+    }
+
+    private func openEmbeddedChat(_ role: EBRole) {
+        guard !emptyBox else { return }
+        if sheet != nil { pendingChatRole = role; return }
+        typing = false; voiceMode = false; chatting = false
+        chat.cancel(); voice.stopPlayback(); voice.cancelRecording()
+        emptyBoxRole = role; emptyBox = true
+        LaunchGuard.mark("进入角色聊天：" + role.rawValue)
+    }
+
+    private func closeEmbeddedChat() {
+        chat.emptyBoxStore(voice: voice).suspend()
+        voice.cancelRecording()
+        emptyBox = false; emptyBoxRole = nil; pendingChatRole = nil
+        lastActivity = Date()
+        LaunchGuard.mark("返回角色房间")
+    }
+
+    private func roomPanelDismissed() {
+        if let role = pendingChatRole {
+            pendingChatRole = nil
+            guard chat.companion.embeddedRole == role, scenePhase == .active else { return }
+            openEmbeddedChat(role)
+        } else { resumeVoice() }
     }
 
     private var hasDraft: Bool {
