@@ -75,6 +75,9 @@ private struct CompanionContent: View {
 
     private var screen: AnyView {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--triad-stage-smoke") {
+            return AnyView(TriadScreen(chat: chat, voice: voice, onExit: { }, onVoiceSettings: { }))
+        }
         if ProcessInfo.processInfo.arguments.contains("--emptybox-ui-smoke") || ProcessInfo.processInfo.arguments.contains("--emptybox-flow-smoke") {
             return AnyView(EmptyBoxScreen(chat: chat, voice: voice))
         }

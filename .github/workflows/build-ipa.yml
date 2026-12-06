@@ -9,6 +9,50 @@ permissions:
   contents: read
 
 jobs:
+
+  triad-visual:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Generate scene test project
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null; then HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen; fi
+          xcodegen generate --spec project.yml
+      - name: Test backgrounds and landscape scene on iPhone 11 simulator
+        timeout-minutes: 9
+        shell: bash
+        run: |
+          set -euo pipefail
+          runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(x["identifier"] for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and "iOS" in x["name"]))')
+          device=$(xcrun simctl create "Triad iPhone 11" com.apple.CoreSimulator.SimDeviceType.iPhone-11 "$runtime")
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild test -project PocketCompanion.xcodeproj -scheme PocketCompanion \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/triad-build" \
+            -resultBundlePath "$RUNNER_TEMP/TriadVisual.xcresult" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
+            -only-testing:EmptyBoxTests/TriadBackgroundTests \
+            -only-testing:EmptyBoxTests/TriadSessionTests \
+            -only-testing:PocketCompanionUITests/TriadStageUITests
+      - name: Export triad screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/triad-screenshots"
+          if test -d "$RUNNER_TEMP/TriadVisual.xcresult"; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/TriadVisual.xcresult" --output-path "$RUNNER_TEMP/triad-screenshots"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Triad-Stage-Checks
+          path: ${{ runner.temp }}/triad-screenshots
+          if-no-files-found: ignore
+          retention-days: 7
   build:
     runs-on: macos-15
     timeout-minutes: 60
@@ -57,6 +101,9 @@ jobs:
           small=$(find "$app" -maxdepth 1 -name 'AppIcon60x60*.png' -type f -size +0 -print -quit)
           test -n "$small"
           test -s "$app/Assets.car"
+          for background in house campus studio sakura sunset; do
+            test -s "$app/TriadBackgrounds/$background.jpg"
+          done
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
           xcrun lipo "$app/$executable" -verify_arch arm64
           for role in load zuojian linchuang; do

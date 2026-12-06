@@ -1,7 +1,7 @@
 {
   "exportedAt": "2026-12-06",
   "note": "Source export. API keys, local app data, Git metadata, and derived build products are excluded.",
-  "sourceBuild": "38",
+  "sourceBuild": "39",
   "bundleID": "com.pocketcompanion.app",
   "repository": "https://github.com/a126800/banyu-ios",
   "marketingVersion": "0.13.0"

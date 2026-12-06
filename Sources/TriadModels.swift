@@ -59,6 +59,13 @@ actor TriadDisk {
             do { let saved = try await TriadDisk.shared.load(); self.revision = await TriadDisk.shared.currentRevision(); self.archive = saved; if let id = saved.activeID, let item = saved.sessions.first(where: { $0.id == id }) { self.session = item } }
             catch { self.canSave = false; self.status = "修罗场存档读取失败；原文件保留。" }
             self.ready = true
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--triad-stage-smoke") {
+                self.session = TriadSession()
+                self.session.messages = [TriadMessage(sessionID: self.session.id, speakerID: .zuojian, chinese: "来了？这里还有位置，坐近一点也没关系。", emotion: "shy")]
+                self.liveSpeaker = .zuojian
+            }
+            #endif
         }
     }
     func setScene(_ value: String) { session.scene = String(value.prefix(120)); save() }

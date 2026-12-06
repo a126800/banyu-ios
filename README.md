@@ -1,4 +1,4 @@
-# Banyu iOS - 0.13.0 (build 38)
+# Banyu iOS - 0.13.0 (build 39)
 
 Source and resources from the user-supplied redesigned Banyu archive.
 

@@ -24,6 +24,9 @@ targets:
       - path: Resources/Splash
         type: folder
         buildPhase: resources
+      - path: Resources/TriadBackgrounds
+        type: folder
+        buildPhase: resources
     settings:
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
@@ -39,7 +42,7 @@ targets:
       INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "用于从相册添加聊天图片和表情包。"
       INFOPLIST_KEY_NSMotionUsageDescription: "用于根据手机倾斜做视差与角色视线跟随。"
       MARKETING_VERSION: "0.13.0"
-      CURRENT_PROJECT_VERSION: "38"
+      CURRENT_PROJECT_VERSION: "39"
   EmptyBoxTests:
     type: bundle.unit-test
     platform: iOS
