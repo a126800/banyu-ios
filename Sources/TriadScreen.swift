@@ -59,7 +59,6 @@ import PhotosUI
             EBPortraitPhotoPicker { result in pendingPhoto = result; photoPicker = false }
                 .ignoresSafeArea()
         }
-        .accessibilityIdentifier("triad-stage")
     }
 
     private func header(compact: Bool) -> some View {
@@ -178,7 +177,6 @@ import PhotosUI
         .padding(.horizontal, 12).padding(.vertical, compact ? 6 : 9)
         .background(ink.opacity(0.88)).clipShape(RoundedRectangle(cornerRadius: 13))
         .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(lavender.opacity(0.36), lineWidth: 0.8))
-        .accessibilityIdentifier("triad-dialogue-dock")
     }
 
     @ViewBuilder private var autoControl: some View {
@@ -210,7 +208,6 @@ import PhotosUI
             .background(ink.opacity(0.97)).clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(lavender.opacity(0.4), lineWidth: 1))
         }
-        .accessibilityIdentifier("triad-overlay")
     }
     private var backgroundPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
