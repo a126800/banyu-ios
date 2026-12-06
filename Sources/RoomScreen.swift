@@ -18,6 +18,8 @@ struct ChatScreen: View {
     @State private var emptyBox = false
     @State private var emptyBoxRole: EBRole?
     @State private var pendingChatRole: EBRole?
+    @State private var showTriad = false
+    @State private var pendingTriad = false
     @State private var chatting = false
     @State private var showMemories = false
     @State private var reaction: AvatarReaction?
@@ -35,7 +37,7 @@ struct ChatScreen: View {
     @State private var voiceStarting = false
     @ObservedObject private var stickers = StickerStore.shared
     private enum Panel: String, Identifiable {
-        case roles, call, settings, photoPicker, stickers, album, albumPicker
+        case roles, call, settings, companion, photoPicker, stickers, album, albumPicker
         var id: String { rawValue }
     }
 
@@ -107,7 +109,7 @@ struct ChatScreen: View {
                         withAnimation { makingStickers = false }
                         Task {
                             try? await Task.sleep(nanoseconds: 2_000_000_000)
-                            if !emptyBox, scenePhase == .active, sheet == nil { chat.greetIfNeeded(voice: voice) }
+                            if !emptyBox, !showTriad, scenePhase == .active, sheet == nil { chat.greetIfNeeded(voice: voice) }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -133,7 +135,10 @@ struct ChatScreen: View {
         // Keep one stable presentation host. Embedded chat is ordinary screen navigation,
         // never a second modal competing with the role/settings sheet on iOS 16.
         AnyView(ZStack {
-            if emptyBox, let role = emptyBoxRole {
+            if showTriad {
+                TriadScreen(chat: chat, voice: voice, onExit: { showTriad = false }, onVoiceSettings: { sheet = .settings })
+                    .modifier(CompanionThemeScope())
+            } else if emptyBox, let role = emptyBoxRole {
                 EmptyBoxScreen(chat: chat, voice: voice, focusRole: role, returnToRoom: closeEmbeddedChat)
                     .modifier(CompanionThemeScope())
             } else {
@@ -146,6 +151,10 @@ struct ChatScreen: View {
                 case .roles: RoleScreen(chat: chat, voice: voice)
                 case .call: CallScreen(chat: chat, voice: voice)
                 case .settings: SettingsScreen(chat: chat, voice: voice)
+                case .companion:
+                    if let role = chat.companion.embeddedRole {
+                        RoomCompanionMenu(roleName: chat.name(chat.companion), showsContinue: true, onContinue: { pendingChatRole = role; sheet = nil }, onTriad: { pendingTriad = true; sheet = nil })
+                    } else { RoomCompanionMenu(roleName: chat.name(chat.companion), showsContinue: false, onContinue: {}, onTriad: { pendingTriad = true; sheet = nil }) }
                 case .photoPicker, .albumPicker:
                     ChatPhotoPicker(limit: panel == .photoPicker ? max(1, 6 - attachments.count) : 6) { items in
                         let role = chat.companion
@@ -172,18 +181,18 @@ struct ChatScreen: View {
             if phase == .active {
                 LaunchGuard.mark("回到前台")
                 lastActivity = Date()
-                guard !LaunchGuard.safeMode else { return }
+                guard !LaunchGuard.safeMode, !showTriad else { return }
                 chat.warmUp()
                 Task {
                     try? await Task.sleep(nanoseconds: 1_200_000_000)
-                    if !emptyBox, scenePhase == .active, sheet == nil { chat.greetIfNeeded(voice: voice) }
+                    if !emptyBox, !showTriad, scenePhase == .active, sheet == nil { chat.greetIfNeeded(voice: voice) }
                 }
             }
         }
-        .onChange(of: chat.greetingToken) { _ in react("wave") }
-        .onChange(of: voice.playing) { playing in if !playing { resumeVoice() } }
-        .onChange(of: chat.pending) { pending in if !pending { resumeVoice() } }
-        .onChange(of: sheet) { panel in if panel != nil { voice.cancelRecording() } else { resumeVoice() } }
+        .onChange(of: chat.greetingToken) { _ in if !showTriad { react("wave") } }
+        .onChange(of: voice.playing) { playing in if !playing && !pendingTriad && !showTriad { resumeVoice() } }
+        .onChange(of: chat.pending) { pending in if !pending && !pendingTriad && !showTriad { resumeVoice() } }
+        .onChange(of: sheet) { panel in if panel != nil { voice.cancelRecording() } else if !pendingTriad && !showTriad { resumeVoice() } }
         .onChange(of: typing) { focused in if focused { chat.warmUp() } }
         .onChange(of: chat.conversation(for: chat.companion).messages.last?.id) { _ in showLatestBubble() }
         .onChange(of: draft) { _ in lastActivity = Date() }
@@ -223,7 +232,7 @@ struct ChatScreen: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
                 guard !Task.isCancelled else { return }
-                if !emptyBox, !LaunchGuard.safeMode, scenePhase == .active, !typing, sheet == nil, imagePreview == nil, !showMemories,
+                if !emptyBox, !showTriad, !LaunchGuard.safeMode, scenePhase == .active, !typing, sheet == nil, imagePreview == nil, !showMemories,
                    !importingPhotos, attachments.isEmpty, selectedSticker == nil, draft.isEmpty,
                    Date().timeIntervalSince(lastActivity) >= 75 {
                     chat.nudge(voice: voice)
@@ -261,15 +270,15 @@ struct ChatScreen: View {
                 // First run: take her sticker photos once (the stage pauses for ~15 s), then she says hi.
                 Task {
                     try? await Task.sleep(nanoseconds: 3_500_000_000)
-                    if scenePhase == .active, sheet == nil, !stickers.builtinReady { withAnimation { makingStickers = true } }
-                    else if !emptyBox, scenePhase == .active, sheet == nil { chat.greetIfNeeded(voice: voice) }
+                    if !showTriad, scenePhase == .active, sheet == nil, !stickers.builtinReady { withAnimation { makingStickers = true } }
+                    else if !emptyBox, !showTriad, scenePhase == .active, sheet == nil { chat.greetIfNeeded(voice: voice) }
                 }
                 return
             }
             Task {
                 // Let the model rise in and wave first, then she says hi.
                 try? await Task.sleep(nanoseconds: chat.splashing ? 2_400_000_000 : 1_200_000_000)
-                if !emptyBox, scenePhase == .active, sheet == nil { chat.greetIfNeeded(voice: voice) }
+                if !emptyBox, !showTriad, scenePhase == .active, sheet == nil { chat.greetIfNeeded(voice: voice) }
             }
         }
     }
@@ -417,11 +426,7 @@ struct ChatScreen: View {
                 .glass(26)
             }.buttonStyle(PressableStyle()).accessibilityLabel("切换角色").accessibilityValue(chat.companion.id).accessibilityIdentifier("choose-role")
             Spacer(minLength: 4)
-            if chat.companion.embeddedRole != nil {
-                roundButton("person.2.fill", label: "陪伴", id: "open-emptybox") {
-                    if let role = chat.companion.embeddedRole { openEmbeddedChat(role) }
-                }.glass(22)
-            }
+            roundButton("person.2.fill", label: "陪伴", id: "open-emptybox") { sheet = .companion }.glass(22)
             roundButton("gearshape", label: "设置", id: "open-settings") { sheet = .settings }
                 .glass(22)
         }
@@ -875,6 +880,10 @@ struct ChatScreen: View {
     }
 
     private func roomPanelDismissed() {
+        if pendingTriad {
+            pendingTriad = false; typing = false; voiceMode = false; chat.cancel(); voice.cancelRecording(); voice.stopPlayback()
+            showTriad = true; return
+        }
         if let role = pendingChatRole {
             pendingChatRole = nil
             guard chat.companion.embeddedRole == role, scenePhase == .active else { return }

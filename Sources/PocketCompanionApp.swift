@@ -1,8 +1,10 @@
 import SwiftUI
+import UIKit
 
 @main
 @MainActor
 struct PocketCompanionApp: App {
+    @UIApplicationDelegateAdaptor(PocketOrientationDelegate.self) private var orientationDelegate
     init() {
         // Install startup tracking before chat, audio or room state is constructed.
         LaunchGuard.start()
@@ -17,6 +19,11 @@ struct PocketCompanionApp: App {
     var body: some Scene {
         WindowGroup { StartupRoot() }
     }
+}
+
+@MainActor final class PocketOrientationDelegate: NSObject, UIApplicationDelegate {
+    static var allowed: UIInterfaceOrientationMask = .portrait
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { Self.allowed }
 }
 
 /// Commit a small first scene before resolving the larger room's generic metadata.
