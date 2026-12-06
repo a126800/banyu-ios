@@ -11,6 +11,7 @@ import PhotosUI
     @FocusState private var focused: Bool
     @StateObject private var store: TriadStore
     @StateObject private var backgrounds = TriadBackgroundLibrary()
+    @ObservedObject private var orientation = TriadOrientationState.shared
     @State private var panel: Panel?
     @State private var photoPicker = false
     @State private var pendingPhoto: PHPickerResult?
@@ -44,6 +45,7 @@ import PhotosUI
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
         }
+        .background(TriadOrientationAnchor().allowsHitTesting(false))
         .foregroundColor(.white).tint(lavender)
         .onAppear { chat.cancel(); chat.emptyBoxStore(voice: voice).suspend(); TriadOrientation.request(.landscape) }
         .onDisappear { stopForDeparture(); TriadOrientation.request(.portrait) }
@@ -73,6 +75,10 @@ import PhotosUI
                 .padding(.horizontal, 10).padding(.vertical, 4).background(ink.opacity(0.65)).clipShape(RoundedRectangle(cornerRadius: 9))
             }
             Spacer(minLength: 8)
+            if orientation.failure != nil {
+                Button("重试横屏") { orientation.retry() }
+                    .font(.system(size: 11)).accessibilityIdentifier("triad-retry-orientation")
+            }
             if !compact {
                 stageButton("历史", symbol: "clock.arrow.circlepath") { open(.history) }.accessibilityIdentifier("triad-history")
                 stageButton("背景", symbol: "photo") { open(.backgrounds) }.accessibilityIdentifier("triad-background-picker")

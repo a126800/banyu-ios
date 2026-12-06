@@ -882,6 +882,7 @@ struct ChatScreen: View {
     private func roomPanelDismissed() {
         if pendingTriad {
             pendingTriad = false; typing = false; voiceMode = false; chat.cancel(); voice.cancelRecording(); voice.stopPlayback()
+            TriadOrientation.request(.landscape)
             showTriad = true; return
         }
         if let role = pendingChatRole {

@@ -157,11 +157,3 @@ actor TriadDisk {
         Task { [weak self] in do { try await TriadDisk.shared.write(snapshot, revision: writeRevision) } catch { await MainActor.run { if self?.saveToken == writeID { self?.status = "本场保存失败；内存消息仍保留。" } } } }
     }
 }
-
-@MainActor enum TriadOrientation {
-    static func request(_ mask: UIInterfaceOrientationMask) {
-        PocketOrientationDelegate.allowed = mask
-        guard #available(iOS 16.0, *) else { return }
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.forEach { $0.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in } }
-    }
-}
