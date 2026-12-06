@@ -8,7 +8,10 @@ final class TriadStageUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         let backgrounds = app.buttons["triad-background-picker"]
-        XCTAssertTrue(backgrounds.waitForExistence(timeout: 25))
+        let ready = backgrounds.waitForExistence(timeout: 25)
+        capture(app, "00-launch-diagnostic")
+        if !ready { print(app.debugDescription) }
+        XCTAssertTrue(ready)
         XCTAssertTrue(app.otherElements["triad-portrait-zuojian"].exists || app.images["triad-portrait-zuojian"].exists)
         capture(app, "01-stage-painting-room")
         for id in ["house", "campus", "studio", "sakura", "sunset"] {
